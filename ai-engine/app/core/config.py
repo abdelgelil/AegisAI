@@ -14,13 +14,19 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     LLM_MODEL_NAME: str = "llama3.2"
+    RAG_JUDGE_MODEL_NAME: str = "qwen2.5:3b"
+    LLAMA_GUARD_MODEL_NAME: str | None = None
+    LLAMA_GUARD_TIMEOUT_SECONDS: float = 8.0
+    CELERY_BROKER_URL: str = "redis://localhost:6379/1"
+    CELERY_RESULT_BACKEND: str = "redis://localhost:6379/2"
+    AUDIT_ASYNC: bool = False
     EMBEDDING_MODEL_NAME: str = "nomic-embed-text"
     RAG_FAITHFULNESS_THRESHOLD: float = 0.70
     RAG_EVALUATION_TIMEOUT_SECONDS: float = 30.0
     RAG_STRICT_EVALUATION: bool = False
-    # Chunks scoring below this cosine similarity are dropped before generation.
+    # Filter weak chunks while allowing broad questions to retrieve useful evidence.
     # Tune per embedding model: relevant ~0.75, unrelated ~0.3 on nomic-embed-text.
-    RAG_MIN_SCORE: float = 0.50
+    RAG_MIN_SCORE: float = 0.35
     # Set false once tables exist: shared Neon DB, don't run DDL on every reload.
     DB_BOOTSTRAP_ON_STARTUP: bool = True
     # Set true only when debugging SQL; it logs every statement.

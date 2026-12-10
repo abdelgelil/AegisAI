@@ -1,0 +1,1 @@
+{"id": "q001", "category": "answerable", "judge_model": "qwen2.5:3b", "status": "timeout", "faithfulness_score": null, "is_hallucination": false, "human_faithful": true, "unsupported_claims": []}

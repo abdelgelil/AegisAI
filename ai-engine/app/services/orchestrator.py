@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-import re
+import logging
 import time
 from typing import Protocol
 from uuid import UUID, uuid4
@@ -23,14 +23,12 @@ from app.schemas.gateway import (
     RetrievedChunk,
 )
 from app.schemas.guardrail import SecurityVerdict, ThreatCategory
+from app.security.scanner import DefaultSecurityScanner
 from app.services.embedding import embedding_service
+from app.services.hallucination import evaluate_hallucination
 from app.services.vector_store import similarity_search
 
-
-class SecurityScanner(Protocol):
-    """Interface for Ganna's inbound scanner implementation."""
-
-    async def scan(self, text: str, requested_mode: str) -> SecurityVerdict: ...
+logger = logging.getLogger(__name__)
 
 
 class LLMRouter(Protocol):
@@ -46,64 +44,6 @@ class LLMRouter(Protocol):
     ) -> str: ...
 
     async def validate_key(self, request: KeyValidateRequest) -> KeyValidateResponse: ...
-
-
-def _luhn_valid(number: str) -> bool:
-    digits = [int(char) for char in number]
-    if not 13 <= len(digits) <= 19:
-        return False
-    checksum = 0
-    parity = len(digits) % 2
-    for index, digit in enumerate(digits):
-        if index % 2 == parity:
-            digit *= 2
-            if digit > 9:
-                digit -= 9
-        checksum += digit
-    return checksum % 10 == 0
-
-
-class DefaultSecurityScanner:
-    """Standalone rules scanner; replace through the SecurityScanner protocol."""
-
-    _injection = re.compile(
-        r"ignore\s+(?:all\s+)?(?:previous|prior)\s+instructions|"
-        r"disregard\s+(?:all\s+)?(?:previous|prior)\s+instructions|"
-        r"reveal\s+(?:the\s+)?system\s+prompt",
-        re.IGNORECASE,
-    )
-    _card_candidate = re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)")
-    _secret = re.compile(
-        r"\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{30,}|"
-        r"(?:api[_-]?key|secret|token)\s*[:=]\s*\S+)\b",
-        re.IGNORECASE,
-    )
-
-    async def scan(self, text: str, requested_mode: str) -> SecurityVerdict:
-        started = time.perf_counter()
-        categories: list[ThreatCategory] = []
-        if self._injection.search(text):
-            categories.append(ThreatCategory.PROMPT_INJECTION)
-        if self._secret.search(text):
-            categories.append(ThreatCategory.API_KEY_OR_SECRET)
-        for candidate in self._card_candidate.finditer(text):
-            digits = re.sub(r"\D", "", candidate.group())
-            if _luhn_valid(digits):
-                categories.append(ThreatCategory.CREDIT_CARD)
-                break
-
-        return SecurityVerdict(
-            has_sensitive_credentials=any(
-                item in categories
-                for item in (ThreatCategory.CREDIT_CARD, ThreatCategory.API_KEY_OR_SECRET)
-            ),
-            is_injection_detected=ThreatCategory.PROMPT_INJECTION in categories,
-            requested_mode=requested_mode,
-            enforced_mode=requested_mode,
-            detected_entities=categories or [ThreatCategory.NONE],
-            scanner_latency_ms=(time.perf_counter() - started) * 1000,
-            message="Inbound content scanned.",
-        )
 
 
 class LocalLLMFallback:
@@ -134,11 +74,8 @@ class LocalLLMFallback:
         )
 
 
-security_scanner: SecurityScanner = DefaultSecurityScanner()
+security_scanner = DefaultSecurityScanner()
 llm_router: LLMRouter = LocalLLMFallback()
-
-NO_CONTEXT_ANSWER = "I could not find relevant source material to answer this question."
-
 
 async def retrieve_chunks(
     db: AsyncSession,
@@ -170,7 +107,7 @@ class GatewayOrchestrator:
     ) -> AegisResponse:
         started = time.perf_counter()
         verdict = await security_scanner.scan(request.prompt, request.mode)
-        if verdict.is_injection_detected:
+        if verdict.action == "block" or verdict.is_injection_detected:
             verdict.enforced_mode = request.mode
             await self._write_audit(
                 db,
@@ -189,11 +126,11 @@ class GatewayOrchestrator:
             )
 
         enforced_mode = request.mode
-        if verdict.has_sensitive_credentials and request.mode == "byok":
+        if (verdict.has_sensitive_credentials or verdict.has_pii) and request.mode != "local":
             enforced_mode = "local"
             provider_api_key = None
             verdict.auto_rerouted = True
-            verdict.message = "Sensitive credentials detected; request was routed locally."
+            verdict.message = "Sensitive content detected; request was routed locally."
         verdict.enforced_mode = enforced_mode
 
         generated = await llm_router.execute(
@@ -227,7 +164,7 @@ class GatewayOrchestrator:
         started = time.perf_counter()
         requested_mode = "byok" if provider_api_key else "local"
         verdict = await security_scanner.scan(request.query, requested_mode)
-        if verdict.is_injection_detected:
+        if verdict.action == "block" or verdict.is_injection_detected:
             verdict.enforced_mode = requested_mode
             await self._write_audit(
                 db,
@@ -245,7 +182,10 @@ class GatewayOrchestrator:
                 },
             )
 
-        matches = await retrieve_chunks(db, request.project_id, request.query, request.top_k, redis)
+        try:
+            matches = await retrieve_chunks(db, request.project_id, request.query, request.top_k, redis)
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="RAG retrieval service is unavailable") from exc
         # Drop weak matches: irrelevant context makes a small model refuse to answer.
         matches = [(chunk, score) for chunk, score in matches if score >= settings.RAG_MIN_SCORE]
         clean_matches: list[tuple[ChunkModel, float]] = []
@@ -259,11 +199,11 @@ class GatewayOrchestrator:
         clean_matches = clean_matches[: request.top_k]
 
         enforced_mode = requested_mode
-        if verdict.has_sensitive_credentials and requested_mode == "byok":
+        if (verdict.has_sensitive_credentials or verdict.has_pii) and requested_mode != "local":
             enforced_mode = "local"
             provider_api_key = None
             verdict.auto_rerouted = True
-            verdict.message = "Sensitive credentials detected; request was routed locally."
+            verdict.message = "Sensitive content detected; request was routed locally."
         verdict.enforced_mode = enforced_mode
 
         context = "\n\n".join(chunk.text for chunk, _ in clean_matches)
@@ -273,16 +213,25 @@ class GatewayOrchestrator:
             model=request.model or settings.LLM_MODEL_NAME,
             mode=requested_mode,
         )
-        if clean_matches:
-            generated = await llm_router.execute(
-                llm_request,
-                mode=enforced_mode,
-                context=context,
-                provider_api_key=provider_api_key,
+        # With no relevant evidence this is ordinary assistant chat. Relevant,
+        # clean chunks are optional reference material, never a reason to refuse
+        # unrelated general help. Security scanning above still precedes either path.
+        generated = await llm_router.execute(
+            llm_request,
+            mode=enforced_mode,
+            context=context,
+            provider_api_key=provider_api_key,
+        )
+        context_used = bool(clean_matches)
+        if context_used:
+            hallucination = await evaluate_hallucination(
+                answer=generated,
+                context_chunks=[chunk.text for chunk, _ in clean_matches],
             )
         else:
-            # Nothing relevant retrieved: do not ask the model (it would guess or refuse).
-            generated = NO_CONTEXT_ANSWER
+            hallucination = await evaluate_hallucination(answer=generated, context_chunks=None)
+        if hallucination.action == "block":
+            generated = "I could not verify a sufficiently grounded answer from the available sources."
         latency_ms = (time.perf_counter() - started) * 1000
         await self._write_audit(
             db,
@@ -291,6 +240,7 @@ class GatewayOrchestrator:
             model=llm_request.model,
             provider=llm_request.provider,
             latency_ms=latency_ms,
+            faithfulness_score=hallucination.faithfulness_score,
         )
         return AegisResponse(
             response=generated,
@@ -304,7 +254,13 @@ class GatewayOrchestrator:
                 )
                 for chunk, score in clean_matches
             ],
+            document_context_used=context_used,
             latency_ms=latency_ms,
+            faithfulness_score=hallucination.faithfulness_score,
+            is_hallucination=hallucination.is_hallucination,
+            hallucination_action=hallucination.action,
+            hallucination_status=hallucination.status,
+            unsupported_claims=hallucination.unsupported_claims,
         )
 
     async def validate_key(self, request: KeyValidateRequest) -> KeyValidateResponse:
@@ -319,22 +275,33 @@ class GatewayOrchestrator:
         model: str,
         provider: str | None,
         latency_ms: float,
+        faithfulness_score: float | None = None,
     ) -> None:
-        db.add(
-            AuditLog(
-                request_id=request_id,
-                requested_mode=verdict.requested_mode,
-                enforced_mode=verdict.enforced_mode,
-                auto_rerouted=verdict.auto_rerouted,
-                threat_category=next(
-                    (category.value for category in verdict.detected_entities if category != ThreatCategory.NONE),
-                    ThreatCategory.NONE.value,
-                ),
-                model_used=model,
-                provider_used=provider,
-                latency_ms=latency_ms,
-            )
-        )
+        event = {
+            "request_id": str(request_id),
+            "requested_mode": verdict.requested_mode,
+            "enforced_mode": verdict.enforced_mode,
+            "auto_rerouted": verdict.auto_rerouted,
+            "threat_category": next(
+                (category.value for category in verdict.detected_entities if category != ThreatCategory.NONE),
+                ThreatCategory.NONE.value,
+            ),
+            "model_used": model,
+            "provider_used": provider,
+            "faithfulness_score": faithfulness_score,
+            "latency_ms": latency_ms,
+        }
+        if settings.AUDIT_ASYNC:
+            try:
+                from app.worker import persist_audit_metadata
+
+                persist_audit_metadata.delay(**event)
+                return
+            except Exception:
+                # Keep request processing available if Redis/Celery is unavailable.
+                logger.warning("Async audit enqueue failed; writing metadata synchronously.")
+
+        db.add(AuditLog(**{**event, "request_id": request_id}))
         await db.commit()
 
 

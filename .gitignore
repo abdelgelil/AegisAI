@@ -1,6 +1,16 @@
+<<<<<<< HEAD
 .env
 .env.*
 !.env.example
 .venv*/
 __pycache__/
 *.pyc
+=======
+
+evaluation/runs/_*
+*.zip
+chroma_db/
+models_cache/
+.env
+.ipynb_checkpoints/
+>>>>>>> 181fa3f53c3362d677987edac3347d6c8e5bab2f

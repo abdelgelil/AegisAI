@@ -43,13 +43,28 @@ async def query_rag(
         response=result.response,
         security_verdict=result.security_verdict,
         retrieved_chunks=result.retrieved_chunks,
+        document_context_used=result.document_context_used,
         latency_ms=result.latency_ms,
         query=payload.query,
         answer=result.response,
         citations=citations,
-        evaluation={"context_relevance": None, "faithfulness": None, "answer_relevance": None},
-        gate_decision="NOT_EVALUATED",
-        block_reason=None,
+        evaluation={
+            "context_relevance": None,
+            "faithfulness": result.faithfulness_score,
+            "answer_relevance": None,
+        },
+        faithfulness_score=result.faithfulness_score,
+        is_hallucination=result.is_hallucination,
+        hallucination_action=result.hallucination_action,
+        hallucination_status=result.hallucination_status,
+        unsupported_claims=result.unsupported_claims,
+        gate_decision=(
+            "BLOCK" if result.hallucination_action == "block"
+            else "FLAG" if result.is_hallucination
+            else "PASS" if result.hallucination_status == "evaluated"
+            else "NOT_EVALUATED"
+        ),
+        block_reason="faithfulness_below_threshold" if result.hallucination_action == "block" else None,
         correction_attempts=0,
         model_name=payload.model or settings.LLM_MODEL_NAME,
         created_at=datetime.now(timezone.utc),

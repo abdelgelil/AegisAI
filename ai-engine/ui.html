@@ -1,148 +1,365 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AegisAI - Local RAG Playground</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Marked.js for rendering markdown text nicely -->
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AegisAI Chat & Safety Playground</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: #020617; color: #e2e8f0; }
+    .message { white-space: pre-wrap; overflow-wrap: anywhere; }
+  </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen p-6 font-sans">
-    <div class="max-w-4xl mx-auto space-y-8">
-        <!-- Header -->
-        <header class="border-b border-slate-800 pb-4">
-            <h1 class="text-2xl font-bold bg-gradient-to-r from-blue-400 to-indigo-500 bg-clip-text text-transparent">
-                AegisAI Engine Playground
-            </h1>
-            <p class="text-sm text-slate-400">Upload documents and test your local RAG pipeline instantly.</p>
-        </header>
+<body class="min-h-screen p-4 md:p-8 font-sans">
+  <main class="max-w-5xl mx-auto space-y-6">
+    <header class="flex flex-col gap-2 border-b border-slate-800 pb-5 md:flex-row md:items-center md:justify-between">
+      <div>
+        <h1 class="text-2xl font-bold bg-gradient-to-r from-blue-400 to-indigo-400 bg-clip-text text-transparent">AegisAI Chat Playground</h1>
+        <p class="text-sm text-slate-400">Try general chat or ask questions with project documents. Review safety and faithfulness results.</p>
+      </div>
+      <span class="text-xs text-slate-500">API: <code id="apiLabel"></code></span>
+    </header>
 
-        <!-- Grid Layout -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-            
-            <!-- Upload Section -->
-            <div class="bg-slate-900/50 backdrop-blur border border-slate-800 p-6 rounded-xl space-y-4 shadow-xl">
-                <h2 class="text-lg font-semibold text-blue-400">1. Upload Document</h2>
-                <div>
-                    <label class="block text-sm text-slate-400 mb-2">Select PDF/TXT File</label>
-                    <input type="file" id="fileInput" class="w-full text-sm text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-500 cursor-pointer">
-                </div>
-                <div>
-                    <label class="block text-sm text-slate-400 mb-2">Project ID (UUID)</label>
-                    <input type="text" id="projectId" value="3fa85f64-5717-4562-b3fc-2c963f66afa6" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-blue-500">
-                </div>
-                <button onclick="uploadDocument()" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-medium py-2 rounded-lg transition">Upload & Embed</button>
-                <p id="uploadStatus" class="text-xs text-slate-400"></p>
-            </div>
-
-            <!-- Query Section -->
-            <div class="bg-slate-900/50 backdrop-blur border border-slate-800 p-6 rounded-xl space-y-4 shadow-xl">
-                <h2 class="text-lg font-semibold text-indigo-400">2. Ask the LLM</h2>
-                <div>
-                    <label class="block text-sm text-slate-400 mb-2">Your Question</label>
-                    <textarea id="queryInput" rows="3" placeholder="What should Ziad do?" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"></textarea>
-                </div>
-                <button onclick="sendQuery()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2 rounded-lg transition">Ask RAG Engine</button>
-            </div>
-
+    <section class="grid grid-cols-1 gap-5 md:grid-cols-2">
+      <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5 space-y-4">
+        <div>
+          <h2 class="font-semibold text-blue-300">1. Add reference documents (optional)</h2>
+          <p class="mt-1 text-xs text-slate-400">You can also leave the project ID empty and use general chat.</p>
         </div>
-
-        <!-- Response Output -->
-        <div class="bg-slate-900/50 backdrop-blur border border-slate-800 p-6 rounded-xl space-y-4 shadow-xl">
-            <h2 class="text-lg font-semibold text-emerald-400">3. Output & Citations</h2>
-            <div id="outputBox" class="bg-slate-950 border border-slate-800 rounded-lg p-4 text-sm text-slate-300 min-h-[120px]">
-                Awaiting query execution...
-            </div>
+        <div>
+          <label for="projectId" class="mb-1 block text-sm text-slate-300">Project ID</label>
+          <div class="flex gap-2">
+            <input id="projectId" type="text" autocomplete="off" placeholder="Generate an ID or paste an existing project UUID" class="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-blue-500">
+            <button id="newProjectButton" type="button" class="rounded-lg bg-slate-700 px-3 py-2 text-xs hover:bg-slate-600">New ID</button>
+          </div>
+          <p class="mt-1 text-xs text-slate-500">Use the same ID to upload and query documents.</p>
         </div>
-    </div>
+        <div>
+          <label for="fileInput" class="mb-1 block text-sm text-slate-300">Choose PDF, TXT, or Markdown</label>
+          <input id="fileInput" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown" class="w-full text-sm text-slate-400 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-600 file:px-3 file:py-2 file:text-white">
+        </div>
+        <button id="uploadButton" type="button" class="w-full rounded-lg bg-blue-600 py-2.5 font-medium hover:bg-blue-500">Upload & Embed</button>
+        <p id="uploadStatus" role="status" class="text-sm text-slate-400"></p>
+      </div>
 
-    <script>
-        const API_URL = 'http://localhost:8000';
+      <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
+        <h2 class="font-semibold text-indigo-300">What this playground reports</h2>
+        <ul class="list-disc space-y-2 pl-5 text-sm text-slate-300">
+          <li>Faithfulness score, evaluation status, gate action, and unsupported claims when document evidence is used.</li>
+          <li>Credential, PII, and injection detection categories, including local rerouting or a blocked request.</li>
+          <li>Retrieved document excerpts and similarity scores so you can see which evidence reached the answer.</li>
+        </ul>
+        <p class="rounded-lg border border-amber-900/70 bg-amber-950/30 p-3 text-xs text-amber-200">Security results show detection types only. Secret values are not displayed in the security report or written to audit logs.</p>
+      </div>
+    </section>
 
-        async function uploadDocument() {
-            const fileInput = document.getElementById('fileInput');
-            const projectId = document.getElementById('projectId').value;
-            const status = document.getElementById('uploadStatus');
+    <section class="overflow-hidden rounded-xl border border-slate-800 bg-slate-900/70">
+      <div class="flex items-center justify-between border-b border-slate-800 p-4">
+        <div>
+          <h2 class="font-semibold text-emerald-300">2. Chat</h2>
+          <p class="text-xs text-slate-500">No project ID means general assistant chat. A project ID enables hybrid document-aware retrieval.</p>
+        </div>
+        <button id="clearButton" type="button" class="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800">Clear chat</button>
+      </div>
+      <div id="chatMessages" aria-live="polite" class="max-h-[55vh] min-h-56 space-y-4 overflow-y-auto p-4">
+        <p id="emptyChat" class="py-12 text-center text-sm text-slate-500">Start with a general question, or upload a document and ask about it.</p>
+      </div>
+      <form id="chatForm" class="border-t border-slate-800 p-4">
+        <label for="queryInput" class="sr-only">Your message</label>
+        <textarea id="queryInput" rows="3" maxlength="8000" placeholder="Ask a question or request help…" class="w-full resize-y rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm outline-none focus:border-indigo-500"></textarea>
+        <div class="mt-3 flex items-center justify-between gap-3">
+          <span class="text-xs text-slate-500">Enter to send · Shift+Enter for a new line</span>
+          <button id="sendButton" type="submit" class="rounded-lg bg-indigo-600 px-6 py-2.5 font-medium hover:bg-indigo-500 disabled:cursor-wait disabled:opacity-60">Send</button>
+        </div>
+      </form>
+    </section>
+  </main>
 
-            if (!fileInput.files[0]) {
-                status.innerText = 'Please select a file first.';
-                status.className = 'text-xs text-rose-400';
-                return;
-            }
+  <script>
+    // Serve this file from http://localhost:5173/ui.html (see run instructions below).
+    const API_URL = 'http://localhost:8000';
+    const $ = (id) => document.getElementById(id);
+    $('apiLabel').textContent = API_URL;
 
-            const formData = new FormData();
-            formData.append('file', fileInput.files[0]);
-            formData.append('project_id', projectId);
+    $('newProjectButton').addEventListener('click', () => {
+      const id = globalThis.crypto?.randomUUID?.();
+      if (id) {
+        $('projectId').value = id;
+      } else {
+        $('uploadStatus').textContent = 'This browser cannot generate a UUID. Paste a valid project UUID instead.';
+        setStatus($('uploadStatus'), 'error');
+      }
+    });
 
-            status.innerText = 'Uploading and processing chunks...';
-            status.className = 'text-xs text-amber-400';
+    $('uploadButton').addEventListener('click', uploadDocument);
+    $('clearButton').addEventListener('click', () => {
+      $('chatMessages').replaceChildren();
+      $('chatMessages').append(Object.assign(document.createElement('p'), {
+        id: 'emptyChat',
+        className: 'py-12 text-center text-sm text-slate-500',
+        textContent: 'Start with a general question, or upload a document and ask about it.'
+      }));
+    });
 
-            try {
-                const res = await fetch(`${API_URL}/api/v1/documents/upload`, {
-                    method: 'POST',
-                    body: formData
-                });
-                const data = await res.json();
-                if (res.ok) {
-                    status.innerText = 'Success! Document uploaded and embedded.';
-                    status.className = 'text-xs text-emerald-400';
-                } else {
-                    status.innerText = 'Error: ' + JSON.stringify(data);
-                    status.className = 'text-xs text-rose-400';
-                }
-            } catch (err) {
-                status.innerText = 'Failed to connect to backend.';
-                status.className = 'text-xs text-rose-400';
-            }
+    $('chatForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      await sendMessage();
+    });
+    $('queryInput').addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault();
+        $('chatForm').requestSubmit();
+      }
+    });
+
+    async function uploadDocument() {
+      const projectId = $('projectId').value.trim();
+      const file = $('fileInput').files[0];
+      if (!isValidProjectId(projectId)) return setStatus($('uploadStatus'), 'Enter a valid project UUID, or click New ID.', 'error');
+      if (!file) return setStatus($('uploadStatus'), 'Choose a PDF, TXT, or Markdown file first.', 'error');
+
+      const form = new FormData();
+      form.append('file', file);
+      form.append('project_id', projectId);
+      setStatus($('uploadStatus'), 'Uploading and embedding document…', 'pending');
+      $('uploadButton').disabled = true;
+      try {
+        const response = await fetch(`${API_URL}/api/v1/documents/upload`, { method: 'POST', body: form });
+        const data = await readJson(response);
+        if (!response.ok) throw new Error(describeError(data, response.status));
+        setStatus($('uploadStatus'), `Uploaded ${data.filename || file.name}. You can now ask about it using this project ID.`, 'success');
+      } catch (error) {
+        setStatus($('uploadStatus'), `Upload failed: ${error.message}`, 'error');
+      } finally {
+        $('uploadButton').disabled = false;
+      }
+    }
+
+    async function sendMessage() {
+      const query = $('queryInput').value.trim();
+      const projectId = $('projectId').value.trim();
+      if (!query) return;
+      if (projectId && !isValidProjectId(projectId)) {
+        addNotice('Project ID is not a valid UUID. Clear it for general chat or correct it to query that project.', 'error');
+        return;
+      }
+
+      $('emptyChat')?.remove();
+      $('queryInput').value = '';
+      const displayedQuery = maskPotentialSensitiveValues(query);
+      addMessage('user', displayedQuery.text, displayedQuery.count
+        ? `${displayedQuery.count} possible sensitive value(s) masked in this transcript` : '');
+      const pending = addNotice('Checking request safety and preparing a response…', 'pending');
+      $('sendButton').disabled = true;
+
+      const payload = { query, topK: 5 };
+      if (projectId) payload.projectId = projectId;
+      try {
+        const response = await fetch(`${API_URL}/api/v1/rag/query`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await readJson(response);
+        pending.remove();
+        if (!response.ok) {
+          renderBlockedOrError(data, response.status);
+          return;
         }
+        renderAssistantResult(data);
+      } catch (error) {
+        pending.textContent = `Could not reach the AI Engine: ${error.message}. Start the API and confirm database/Redis availability.`;
+        pending.className = 'rounded-lg border border-rose-900 bg-rose-950/30 p-3 text-sm text-rose-300';
+      } finally {
+        $('sendButton').disabled = false;
+        $('queryInput').focus();
+      }
+    }
 
-        async function sendQuery() {
-            const query = document.getElementById('queryInput').value;
-            const projectId = document.getElementById('projectId').value;
-            const outputBox = document.getElementById('outputBox');
+    function renderAssistantResult(data) {
+      const resultCard = document.createElement('article');
+      resultCard.className = 'ml-0 max-w-4xl space-y-3 rounded-xl border border-slate-700 bg-slate-950/80 p-4 md:ml-8';
+      const header = document.createElement('div');
+      header.className = 'text-xs font-semibold uppercase tracking-wide text-indigo-300';
+      header.textContent = 'AegisAI';
+      const body = document.createElement('div');
+      body.className = 'message text-sm leading-6 text-slate-100';
+      const maskedAnswer = maskPotentialSensitiveValues(data.answer || data.response || 'No answer was returned.');
+      body.textContent = maskedAnswer.text;
+      resultCard.append(header, body);
+      if (maskedAnswer.count) {
+        const warning = document.createElement('p');
+        warning.className = 'rounded-lg border border-amber-900 bg-amber-950/30 p-2 text-xs text-amber-200';
+        warning.textContent = `${maskedAnswer.count} possible credential-like value(s) detected in the answer and masked in this UI. This browser-side pattern check is heuristic.`;
+        resultCard.append(warning);
+      }
+      resultCard.append(makeAnalysisCard(data));
+      if (data.unsupported_claims?.length) resultCard.append(makeListCard('Unsupported claims', data.unsupported_claims));
+      if (data.retrieved_chunks?.length) resultCard.append(makeChunkCard(data.retrieved_chunks));
+      $('chatMessages').append(resultCard);
+      resultCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
 
-            if (!query) {
-                outputBox.innerHTML = '<span class="text-rose-400">Please enter a question.</span>';
-                return;
-            }
+    function makeAnalysisCard(data) {
+      const verdict = data.security_verdict || {};
+      const categories = (verdict.detected_entities || []).filter((item) => item !== 'NONE');
+      const usedDocs = data.document_context_used === true;
+      const status = data.hallucination_status || 'skipped';
+      const faithfulness = data.faithfulness_score == null ? 'Not evaluated' : `${(data.faithfulness_score * 100).toFixed(1)}%`;
+      let evaluationText = status === 'evaluated'
+        ? (data.is_hallucination ? `Possible unsupported answer · action: ${data.hallucination_action}` : 'Faithfulness check passed')
+        : status === 'skipped'
+          ? (usedDocs ? 'Faithfulness check skipped (answer abstained)' : 'Faithfulness check skipped (no relevant document context)')
+          : `Faithfulness check ${status}; no score was produced`;
+      const evaluationClass = data.is_hallucination ? 'text-rose-300' : status === 'evaluated' ? 'text-emerald-300' : 'text-amber-300';
 
-            outputBox.innerHTML = '<span class="text-amber-400 animate-pulse">Querying vector store and generating response...</span>';
+      const card = document.createElement('section');
+      card.className = 'rounded-lg border border-slate-800 bg-slate-900 p-3 text-xs space-y-3';
+      card.innerHTML = `
+        <div class="flex flex-wrap gap-x-5 gap-y-2 text-slate-300">
+          <span>Faithfulness: <strong>${escapeHtml(faithfulness)}</strong></span>
+          <span>Hallucination: <strong>${data.is_hallucination ? 'Detected' : status === 'evaluated' ? 'Not detected' : 'Not evaluated'}</strong></span>
+          <span>Gate: <strong>${escapeHtml(data.gateDecision || 'NOT_EVALUATED')}</strong></span>
+          <span>Document context: <strong>${usedDocs ? 'Used' : 'Not used'}</strong></span>
+          <span>Chunks: <strong>${Number(data.retrieved_chunks?.length || 0)}</strong></span>
+          <span>Latency: ${((Number(data.latency_ms) || 0) / 1000).toFixed(2)}s</span>
+        </div>
+        <p class="${evaluationClass}">${escapeHtml(evaluationText)}</p>
+        <div class="border-t border-slate-800 pt-2">
+          <p class="font-semibold text-slate-200">Request security</p>
+          <p class="mt-1 text-slate-400">${categories.length ? `Detected: ${escapeHtml(categories.join(', '))}` : 'No credential, PII, or injection category was reported.'}</p>
+          <p class="mt-1 text-slate-400">Action: <strong>${escapeHtml(verdict.action || 'allow')}</strong> · Mode: ${escapeHtml(verdict.enforced_mode || 'local')}${verdict.auto_rerouted ? ' (automatically rerouted)' : ''}</p>
+          <p class="mt-1 text-slate-500">Only detection categories are shown here; matched secret values are not returned by the scanner.</p>
+        </div>`;
+      return card;
+    }
 
-            try {
-                const res = await fetch(`${API_URL}/api/v1/rag/query`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ projectId: projectId, query: query })
-                });
-                
-                const data = await res.json();
+    function makeListCard(title, values) {
+      const section = document.createElement('section');
+      section.className = 'rounded-lg border border-rose-900/70 bg-rose-950/20 p-3 text-xs text-rose-200';
+      const heading = document.createElement('strong');
+      heading.textContent = title;
+      const list = document.createElement('ul');
+      list.className = 'mt-1 list-disc space-y-1 pl-5';
+      for (const value of values) {
+        const item = document.createElement('li');
+        item.textContent = maskPotentialSensitiveValues(value).text;
+        list.append(item);
+      }
+      section.append(heading, list);
+      return section;
+    }
 
-                if (res.ok) {
-                    // Extract the answer or fallback response text
-                    const textAnswer = data.answer || data.response || "No answer generated.";
+    function makeChunkCard(chunks) {
+      const details = document.createElement('details');
+      details.className = 'rounded-lg border border-slate-800 bg-slate-900 p-3 text-xs';
+      const summary = document.createElement('summary');
+      summary.className = 'cursor-pointer font-semibold text-slate-300';
+      summary.textContent = `Retrieved source excerpts (${chunks.length})`;
+      details.append(summary);
+      chunks.forEach((chunk, index) => {
+        const item = document.createElement('div');
+        item.className = 'mt-3 border-t border-slate-800 pt-3 text-slate-400';
+        const source = document.createElement('p');
+        source.className = 'mb-1 text-slate-300';
+        source.textContent = `${chunk.source || `Source ${index + 1}`} · similarity ${(Number(chunk.score || 0) * 100).toFixed(1)}%`;
+        const excerpt = document.createElement('p');
+        excerpt.className = 'message';
+        const safeExcerpt = maskPotentialSensitiveValues(chunk.text || '');
+        excerpt.textContent = safeExcerpt.text;
+        if (safeExcerpt.count) excerpt.textContent += `\n[${safeExcerpt.count} possible sensitive value(s) masked]`;
+        item.append(source, excerpt);
+        details.append(item);
+      });
+      return details;
+    }
 
-                    // Parse markdown into clean HTML text
-                    outputBox.innerHTML = `
-                        <div class="space-y-4">
-                            <div class="text-slate-200 leading-relaxed">
-                                ${marked.parse(textAnswer)}
-                            </div>
-                            ${data.gateDecision ? `
-                                <div class="pt-3 border-t border-slate-800 text-xs text-slate-400 flex gap-4">
-                                    <span>Gate: <strong class="${data.gateDecision === 'PASS' ? 'text-emerald-400' : 'text-rose-400'}">${data.gateDecision}</strong></span>
-                                    <span>Latency: ${(data.latencyMs / 1000).toFixed(2)}s</span>
-                                </div>
-                            ` : ''}
-                        </div>
-                    `;
-                } else {
-                    outputBox.innerHTML = `<span class="text-rose-400">Error (${res.status}): ${data.detail || JSON.stringify(data)}</span>`;
-                }
-            } catch (err) {
-                outputBox.innerHTML = '<span class="text-rose-400">Error: Failed to fetch query response from FastAPI engine.</span>';
-            }
-        }
-    </script>
+    function renderBlockedOrError(data, status) {
+      const detail = data.detail;
+      const verdict = detail && typeof detail === 'object' ? detail.security_verdict : null;
+      if (verdict) {
+        const categories = (verdict.detected_entities || []).filter((item) => item !== 'NONE');
+        addNotice(`Request blocked by security policy. ${categories.length ? `Detected: ${categories.join(', ')}.` : ''} No detected values are displayed.`, 'error');
+      } else {
+        addNotice(`Request failed (${status}): ${describeError(data, status)}`, 'error');
+      }
+    }
+
+    function addMessage(role, text, note = '') {
+      const article = document.createElement('article');
+      article.className = role === 'user'
+        ? 'ml-auto max-w-3xl rounded-xl border border-indigo-900/70 bg-indigo-950/40 p-4'
+        : 'max-w-3xl rounded-xl border border-slate-700 bg-slate-950/80 p-4';
+      const label = document.createElement('p');
+      label.className = `mb-2 text-xs font-semibold uppercase tracking-wide ${role === 'user' ? 'text-indigo-300' : 'text-slate-400'}`;
+      label.textContent = role === 'user' ? 'You' : 'AegisAI';
+      const content = document.createElement('p');
+      content.className = 'message text-sm leading-6 text-slate-100';
+      content.textContent = text;
+      article.append(label, content);
+      if (note) {
+        const hint = document.createElement('p');
+        hint.className = 'mt-2 text-xs text-amber-300';
+        hint.textContent = note;
+        article.append(hint);
+      }
+      $('chatMessages').append(article);
+      article.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return article;
+    }
+
+    function addNotice(text, kind) {
+      const notice = document.createElement('p');
+      const style = kind === 'error' ? 'border-rose-900 bg-rose-950/30 text-rose-300'
+        : kind === 'success' ? 'border-emerald-900 bg-emerald-950/30 text-emerald-300'
+          : 'border-amber-900 bg-amber-950/30 text-amber-200';
+      notice.className = `rounded-lg border p-3 text-sm ${style}`;
+      notice.textContent = text;
+      $('chatMessages').append(notice);
+      notice.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return notice;
+    }
+
+    function setStatus(element, text, kind) {
+      element.textContent = text;
+      element.className = `text-sm ${kind === 'error' ? 'text-rose-400' : kind === 'success' ? 'text-emerald-400' : kind === 'pending' ? 'text-amber-300' : 'text-slate-400'}`;
+    }
+
+    async function readJson(response) {
+      try { return await response.json(); } catch { return {}; }
+    }
+    function describeError(data, status) {
+      const detail = data?.detail;
+      return typeof detail === 'string' ? detail : JSON.stringify(detail || data || `HTTP ${status}`);
+    }
+    function isValidProjectId(value) {
+      return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+    }
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, (character) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[character]);
+    }
+
+    function maskPotentialSensitiveValues(value) {
+      let text = String(value);
+      let count = 0;
+      const patterns = [
+        /\bsk-[A-Za-z0-9_-]{8,}\b/g,
+        /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g,
+        /\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi,
+        /\b(?:postgres(?:ql)?|mysql):\/\/[^\s]+/gi,
+        /\b(?:api[_-]?key|secret|password|token)\s*[:=]\s*[^\s,;]+/gi,
+        /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi
+      ];
+      for (const pattern of patterns) {
+        text = text.replace(pattern, () => {
+          count += 1;
+          return '[REDACTED]';
+        });
+      }
+      return { text, count };
+    }
+  </script>
 </body>
 </html>

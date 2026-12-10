@@ -1,10 +1,16 @@
 ﻿annotated-doc==0.0.7
 annotated-types==0.8.0
+amqp==5.4.2
 anyio==4.16.0
 asyncpg==0.32.0
+billiard==4.3.2
+celery==5.7.0
 certifi==2026.10.23
 charset-normalizer==3.5.2
 click==8.5.1
+click-didyoumean==0.3.1
+click-plugins==1.1.1.2
+click-repl==0.4.1
 distro==1.9.0
 fastapi==0.165.0
 greenlet==3.5.6
@@ -26,6 +32,7 @@ langgraph-checkpoint==4.3.2
 langgraph-prebuilt==1.1.2
 langgraph-sdk==0.4.14
 langsmith==0.15.0
+kombu==5.7.0
 ollama==0.6.3
 opentelemetry-api==1.45.2
 orjson==3.13.0
@@ -47,9 +54,12 @@ SQLAlchemy==2.1.9
 starlette==1.10.0
 tenacity==9.2.1
 truststore==0.10.5
+tzdata==2026.6
+tzlocal==5.4.5
 typing-inspection==0.4.5
 typing_extensions==4.16.0
 urllib3==2.8.0
+vine==5.1.0
 uuid_utils==0.19.0
 uvicorn==0.54.0
 websockets==17.4

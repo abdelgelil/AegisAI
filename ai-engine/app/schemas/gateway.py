@@ -1,6 +1,7 @@
 """Shared request and response contracts for the AI security gateway."""
 
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -49,7 +50,13 @@ class AegisResponse(_GatewayModel):
     response: str
     security_verdict: SecurityVerdict
     retrieved_chunks: list[RetrievedChunk] = Field(default_factory=list)
+    document_context_used: bool = False
     latency_ms: float = Field(ge=0)
+    faithfulness_score: float | None = Field(default=None, ge=0, le=1)
+    is_hallucination: bool = False
+    hallucination_action: Literal["allow", "flag", "block"] = "allow"
+    hallucination_status: Literal["evaluated", "skipped", "timeout", "error"] = "skipped"
+    unsupported_claims: list[str] = Field(default_factory=list)
 
 
 class AegisRAGResponse(AegisResponse):
