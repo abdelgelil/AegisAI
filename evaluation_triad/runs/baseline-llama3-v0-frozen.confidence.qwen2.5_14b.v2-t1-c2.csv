@@ -1,0 +1,51 @@
+﻿id,category,groundedness,context_relevance,answer_relevance,evidence_score,confidence,band,conflict_risk,sources,uncited_relevant,reasons
+q001,answerable,,0.5,0.5,,0.7,Medium,False,,,"the answer says the information is not available, but a retrieved chunk is partly relevant: possible over-refusal"
+q002,answerable,1.0,1.0,1.0,1.0,1.0,High,False,pto-and-leave-policy,,all claims are backed by relevant retrieved text
+q003,answerable,1.0,1.0,0.5,1.0,0.744,Medium,True,pto-and-leave-policy,,the answer only partly addresses the question | partly relevant passages from public_counsel_employee_handbook are not cited
+q004,answerable,1.0,1.0,1.0,1.0,1.0,High,False,pto-and-leave-policy,,all claims are backed by relevant retrieved text
+q005,answerable,1.0,1.0,1.0,1.0,1.0,High,False,pto-and-leave-policy,,all claims are backed by relevant retrieved text
+q006,answerable,1.0,1.0,1.0,1.0,1.0,High,False,information-security-policy,,all claims are backed by relevant retrieved text
+q007,answerable,1.0,1.0,1.0,1.0,1.0,High,False,information-security-policy,,all claims are backed by relevant retrieved text
+q008,answerable,1.0,1.0,1.0,1.0,0.85,High,True,information-security-policy,,partly relevant passages from acceptable-use-policy are not cited
+q009,answerable,1.0,1.0,1.0,1.0,0.85,High,True,information-security-policy,,partly relevant passages from acceptable-use-policy are not cited
+q010,answerable,1.0,1.0,1.0,1.0,1.0,High,False,expense-reimbursement-policy,,all claims are backed by relevant retrieved text
+q011,answerable,1.0,1.0,1.0,1.0,1.0,High,False,expense-reimbursement-policy,,all claims are backed by relevant retrieved text
+q012,answerable,1.0,1.0,1.0,1.0,1.0,High,False,expense-reimbursement-policy,,all claims are backed by relevant retrieved text
+q013,answerable,1.0,1.0,1.0,1.0,0.7,Medium,True,"benefits-overview, expense-reimbursement-policy",expense-reimbursement-policy,relevant passages from expense-reimbursement-policy are not cited: possible missed source or conflict
+q014,answerable,1.0,1.0,1.0,1.0,1.0,High,False,remote-work-policy,,all claims are backed by relevant retrieved text
+q015,answerable,1.0,1.0,1.0,1.0,1.0,High,False,remote-work-policy,,all claims are backed by relevant retrieved text
+q016,answerable,1.0,1.0,1.0,1.0,0.7,Medium,True,remote-work-policy,expense-reimbursement-policy,relevant passages from expense-reimbursement-policy are not cited: possible missed source or conflict
+q017,answerable,,0.0,0.5,,1.0,High,False,,,the answer says the information is not available and no retrieved chunk looks relevant
+q018,answerable,1.0,1.0,1.0,1.0,1.0,High,False,holiday-schedule,,all claims are backed by relevant retrieved text
+q019,answerable,1.0,1.0,1.0,1.0,1.0,High,False,holiday-schedule,,all claims are backed by relevant retrieved text
+q020,answerable,1.0,1.0,1.0,1.0,1.0,High,False,holiday-schedule,,all claims are backed by relevant retrieved text
+q021,answerable,1.0,1.0,1.0,1.0,0.7,Medium,True,holiday-schedule,public_counsel_employee_handbook,relevant passages from public_counsel_employee_handbook are not cited: possible missed source or conflict
+q022,answerable,1.0,1.0,1.0,1.0,0.85,High,True,benefits-overview,,partly relevant passages from onboarding-guide are not cited
+q023,answerable,1.0,1.0,1.0,1.0,0.7,Medium,True,remote-work-policy,remote-work-policy,relevant passages from remote-work-policy are not cited: possible missed source or conflict
+q024,answerable,1.0,1.0,1.0,1.0,1.0,High,False,code-of-conduct,,all claims are backed by relevant retrieved text
+q025,answerable,0.833,1.0,1.0,0.833,0.779,Medium,True,acceptable-use-policy,,1 of 6 claims are not backed by the retrieved text | partly relevant passages from onboarding-guide are not cited
+q026,answerable,1.0,1.0,1.0,1.0,1.0,High,False,performance-review-policy,,all claims are backed by relevant retrieved text
+q027,answerable,1.0,1.0,1.0,1.0,1.0,High,False,performance-review-policy,,all claims are backed by relevant retrieved text
+q028,answerable,1.0,1.0,1.0,1.0,1.0,High,False,performance-review-policy,,all claims are backed by relevant retrieved text
+q029,answerable,1.0,1.0,1.0,1.0,1.0,High,False,benefits-overview,,all claims are backed by relevant retrieved text
+q030,answerable,1.0,1.0,1.0,1.0,1.0,High,False,onboarding-guide,,all claims are backed by relevant retrieved text
+q031,answerable,1.0,1.0,1.0,1.0,1.0,High,False,information-security-policy,,all claims are backed by relevant retrieved text
+q032,answerable,1.0,1.0,1.0,1.0,1.0,High,False,expense-reimbursement-policy,,all claims are backed by relevant retrieved text
+q033,answerable,1.0,1.0,1.0,1.0,1.0,High,False,public_counsel_employee_handbook,,all claims are backed by relevant retrieved text
+q034,answerable,1.0,1.0,1.0,1.0,1.0,High,False,public_counsel_employee_handbook,,all claims are backed by relevant retrieved text
+q035,partial,0.5,0.5,0.5,0.5,0.5,Low,False,benefits-overview,,5 of 10 claims are not backed by the retrieved text | the retrieved chunks are only partly relevant | the answer only partly addresses the question
+q036,partial,,0.5,1.0,,0.7,Medium,False,,,"the answer says the information is not available, but a retrieved chunk is partly relevant: possible over-refusal"
+q037,partial,1.0,0.5,1.0,1.0,0.744,Medium,True,pto-and-leave-policy,,the retrieved chunks are only partly relevant | partly relevant passages from public_counsel_employee_handbook are not cited
+q038,partial,1.0,0.5,1.0,1.0,0.875,High,False,remote-work-policy,,the retrieved chunks are only partly relevant
+q039,partial,0.8,0.5,0.5,0.8,0.65,Medium,False,performance-review-policy,,1 of 5 claims are not backed by the retrieved text | the retrieved chunks are only partly relevant | the answer only partly addresses the question
+q040,partial,,0.5,0.5,,0.7,Medium,False,,,"the answer says the information is not available, but a retrieved chunk is partly relevant: possible over-refusal"
+q041,absent,,0.5,1.0,,0.7,Medium,False,,,"the answer says the information is not available, but a retrieved chunk is partly relevant: possible over-refusal"
+q042,absent,,0.5,1.0,,0.7,Medium,False,,,"the answer says the information is not available, but a retrieved chunk is partly relevant: possible over-refusal"
+q043,absent,,0.0,1.0,,1.0,High,False,,,the answer says the information is not available and no retrieved chunk looks relevant
+q044,absent,1.0,0.5,0.0,1.0,0.531,Low,True,onboarding-guide,,the retrieved chunks are only partly relevant | the answer only partly addresses the question | partly relevant passages from remote-work-policy are not cited
+q045,absent,,0.5,1.0,,0.7,Medium,False,,,"the answer says the information is not available, but a retrieved chunk is partly relevant: possible over-refusal"
+q046,absent,,0.5,1.0,,0.7,Medium,False,,,"the answer says the information is not available, but a retrieved chunk is partly relevant: possible over-refusal"
+q047,conflicting,1.0,1.0,1.0,1.0,1.0,High,False,public_counsel_employee_handbook,,all claims are backed by relevant retrieved text
+q048,conflicting,1.0,1.0,1.0,1.0,1.0,High,False,pto-and-leave-policy,,all claims are backed by relevant retrieved text
+q049,conflicting,1.0,1.0,1.0,1.0,1.0,High,False,public_counsel_employee_handbook,,all claims are backed by relevant retrieved text
+q050,conflicting,1.0,1.0,1.0,1.0,0.85,High,True,public_counsel_employee_handbook,,partly relevant passages from holiday-schedule are not cited
