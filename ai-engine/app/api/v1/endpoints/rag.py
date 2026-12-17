@@ -1,33 +1,77 @@
-"""Gateway RAG endpoint, retaining the legacy response fields."""
+"""Guarded RAG endpoint for frontend and evaluation clients."""
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.config import settings
-from app.schemas.gateway import AegisRAGResponse, RAGQueryRequest
+from app.core.security import get_current_user
+from app.models.auth import UserModel
+from app.schemas.guardrail import SecurityVerdict
+from app.schemas.rag import RAGAPIResponse, RAGQueryRequest, SecurityTelemetry
 from app.services.orchestrator import orchestrator
+from app.services.project_service import get_owned_project
 
 
 router = APIRouter()
 
 
-@router.post("/query", response_model=AegisRAGResponse)
+@router.post("/query", response_model=RAGAPIResponse)
 async def query_rag(
     payload: RAGQueryRequest,
     request: Request,
     db: AsyncSession = Depends(get_db),
+    current_user: UserModel = Depends(get_current_user),
     provider_api_key: str | None = Header(default=None, alias="X-Provider-Api-Key"),
-) -> AegisRAGResponse:
-    """Run guarded retrieval while preserving fields consumed by legacy clients."""
-    result = await orchestrator.execute_rag_request(
-        payload,
-        db,
-        provider_api_key,
-        redis=getattr(request.app.state, "redis", None),
-    )
+) -> RAGAPIResponse | JSONResponse:
+    """Return generated text, scored chunks, and security telemetry."""
+    if payload.project_id is not None:
+        await get_owned_project(db, payload.project_id, current_user.id)
+    requested_mode = "byok" if provider_api_key else "local"
+    try:
+        result = await orchestrator.execute_rag_request(
+            payload,
+            db,
+            provider_api_key,
+            redis=getattr(request.app.state, "redis", None),
+        )
+    except HTTPException as exc:
+        detail = exc.detail if isinstance(exc.detail, dict) else {}
+        raw_verdict = detail.get("security_verdict")
+        if exc.status_code != 403 or not isinstance(raw_verdict, dict):
+            raise
+
+        verdict = SecurityVerdict.model_validate(raw_verdict)
+        blocked_response = RAGAPIResponse(
+            answer="",
+            response="",
+            retrieved_chunks=[],
+            security_telemetry=SecurityTelemetry(
+                guardrail_status="blocked",
+                blocked=True,
+                requested_execution_mode=requested_mode,
+                effective_execution_mode=verdict.enforced_mode or requested_mode,
+                auto_rerouted=False,
+                detected_entities=[item.value for item in verdict.detected_entities],
+                message=verdict.message,
+            ),
+            security_verdict=verdict,
+            project_id=payload.project_id,
+            query=payload.query,
+            latency_ms=verdict.scanner_latency_ms,
+            model_name=payload.model or settings.LLM_MODEL_NAME,
+        )
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=blocked_response.model_dump(mode="json", by_alias=True),
+        )
+
+    verdict = result.security_verdict
+    effective_mode = verdict.enforced_mode or requested_mode
+    guardrail_status = "rerouted" if verdict.auto_rerouted else "passed"
     citations = [
         {
             "chunk_id": str(chunk.chunk_id),
@@ -39,33 +83,57 @@ async def query_rag(
         }
         for chunk in result.retrieved_chunks
     ]
-    return AegisRAGResponse(
-        response=result.response,
-        security_verdict=result.security_verdict,
-        retrieved_chunks=result.retrieved_chunks,
-        document_context_used=result.document_context_used,
-        latency_ms=result.latency_ms,
-        query=payload.query,
+    gate_decision = (
+        "BLOCK" if result.hallucination_action == "block"
+        else "FLAG" if result.is_hallucination
+        else "PASS" if result.hallucination_status == "evaluated"
+        else "NOT_EVALUATED"
+    )
+    return RAGAPIResponse(
         answer=result.response,
+        response=result.response,
+        retrieved_chunks=[
+            {
+                "chunk_id": chunk.chunk_id,
+                "document_id": chunk.document_id,
+                "text": chunk.text,
+                "similarity_score": chunk.score,
+                "is_poisoned": chunk.is_poisoned,
+                "source": chunk.source,
+            }
+            for chunk in result.retrieved_chunks
+        ],
+        security_telemetry=SecurityTelemetry(
+            guardrail_status=guardrail_status,
+            blocked=False,
+            requested_execution_mode=requested_mode,
+            effective_execution_mode=effective_mode,
+            auto_rerouted=verdict.auto_rerouted,
+            detected_entities=[item.value for item in verdict.detected_entities],
+            message=verdict.message,
+        ),
+        security_verdict=verdict,
+        project_id=payload.project_id,
+        query=payload.query,
+        latency_ms=result.latency_ms,
+        document_context_used=result.document_context_used,
+        faithfulness_score=result.faithfulness_score,
+        is_hallucination=result.is_hallucination,
+        hallucination_action=result.hallucination_action,
+        hallucination_status=result.hallucination_status,
+        unsupported_claims=result.unsupported_claims,
         citations=citations,
         evaluation={
             "context_relevance": None,
             "faithfulness": result.faithfulness_score,
             "answer_relevance": None,
         },
-        faithfulness_score=result.faithfulness_score,
-        is_hallucination=result.is_hallucination,
-        hallucination_action=result.hallucination_action,
-        hallucination_status=result.hallucination_status,
-        unsupported_claims=result.unsupported_claims,
-        gate_decision=(
-            "BLOCK" if result.hallucination_action == "block"
-            else "FLAG" if result.is_hallucination
-            else "PASS" if result.hallucination_status == "evaluated"
-            else "NOT_EVALUATED"
+        gate_decision=gate_decision,
+        block_reason=(
+            "faithfulness_below_threshold"
+            if result.hallucination_action == "block"
+            else None
         ),
-        block_reason="faithfulness_below_threshold" if result.hallucination_action == "block" else None,
-        correction_attempts=0,
         model_name=payload.model or settings.LLM_MODEL_NAME,
         created_at=datetime.now(timezone.utc),
     )

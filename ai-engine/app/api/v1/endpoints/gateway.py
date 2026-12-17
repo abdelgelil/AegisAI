@@ -1,35 +1,12 @@
 """HTTP endpoints for direct gateway execution and telemetry."""
 
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.audit import AuditLog
-from app.schemas.gateway import (
-    KeyValidateRequest,
-    KeyValidateResponse,
-    LLMExecuteRequest,
-    AegisResponse,
-)
-from app.services.orchestrator import orchestrator
-
-
 router = APIRouter()
-
-
-@router.post("/llm/execute", response_model=AegisResponse)
-async def execute_llm(
-    payload: LLMExecuteRequest,
-    db: AsyncSession = Depends(get_db),
-    provider_api_key: str | None = Header(default=None, alias="X-Provider-Api-Key"),
-) -> AegisResponse:
-    return await orchestrator.execute_gateway_request(payload, db, provider_api_key)
-
-
-@router.post("/llm/validate-key", response_model=KeyValidateResponse)
-async def validate_key(payload: KeyValidateRequest) -> KeyValidateResponse:
-    return await orchestrator.validate_key(payload)
 
 
 @router.get("/audit/logs")

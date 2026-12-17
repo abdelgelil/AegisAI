@@ -8,7 +8,10 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, s
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.security import get_current_user
+from app.models.auth import UserModel
 from app.services.ingestion import ingest_document
+from app.services.project_service import get_owned_project
 
 
 router = APIRouter()
@@ -21,13 +24,15 @@ async def upload_document(
     file: UploadFile = File(...),
     project_id: UUID = Form(...),
     db: AsyncSession = Depends(get_db),
+    current_user: UserModel = Depends(get_current_user),
 ) -> dict:
     """Parse, deduplicate, embed, and persist a TXT, Markdown, or PDF document."""
     filename = file.filename or ""
     extension = "." + filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-    if extension not in ALLOWED_EXTENSIONS:
-        raise HTTPException(status_code=415, detail="Only .txt, .md, and .pdf uploads are supported")
     try:
+        if extension not in ALLOWED_EXTENSIONS:
+            raise HTTPException(status_code=415, detail="Only .txt, .md, and .pdf uploads are supported")
+        await get_owned_project(db, project_id, current_user.id)
         content = await file.read(MAX_UPLOAD_BYTES + 1)
         if len(content) > MAX_UPLOAD_BYTES:
             raise HTTPException(status_code=413, detail="Maximum document size is 25 MiB")

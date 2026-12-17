@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     DB_BOOTSTRAP_ON_STARTUP: bool = True
     # Set true only when debugging SQL; it logs every statement.
     DB_ECHO: bool = False
+    AUTH_JWT_SECRET_KEY: str | None = None
+    AUTH_TOKEN_TTL_MINUTES: int = 720
+    AUTH_COOKIE_SECURE: bool = False
 
     @property
     def DB_IS_POOLED(self) -> bool:

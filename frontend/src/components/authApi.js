@@ -57,7 +57,8 @@ async function request(path, { method = 'GET', body } = {}) {
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new AuthError(data.message || 'Something went wrong. Please try again.', res.status);
+    const detail = typeof data.detail === 'string' ? data.detail : data.detail?.message;
+    throw new AuthError(data.message || detail || 'Something went wrong. Please try again.', res.status);
   }
   return data;
 }

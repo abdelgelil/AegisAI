@@ -18,6 +18,7 @@ class LLMExecuteRequest(_GatewayModel):
     provider: str = Field(min_length=1)
     model: str = Field(min_length=1)
     mode: str = "cloud"
+    temperature: float = Field(default=0.1, ge=0, le=2)
 
 
 class KeyValidateRequest(_GatewayModel):
@@ -33,9 +34,11 @@ class KeyValidateResponse(_GatewayModel):
 
 class RetrievedChunk(_GatewayModel):
     chunk_id: UUID
+    document_id: UUID | None = None
     text: str
     score: float = Field(ge=0, le=1)
     source: str | None = None
+    is_poisoned: bool = False
 
 
 class RAGQueryRequest(_GatewayModel):

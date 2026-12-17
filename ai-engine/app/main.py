@@ -7,6 +7,8 @@ from app.core.config import settings
 from app.core.database import engine, Base
 from app.models.audit import AuditLog  # Register audit table in Base.metadata.
 from app.models.chunk import DocumentChunk  # Register vector table in Base.metadata.
+from app.models.auth import UserModel  # Register authenticated user table in Base.metadata.
+from app.models.project import ProjectModel  # Register owned projects table in Base.metadata.
 from app.models import document as _document_models  # Register legacy document tables.
 
 @asynccontextmanager
@@ -59,7 +61,8 @@ app.add_middleware(
     allow_origins=["http://localhost:5173"],
     allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*", "X-Provider-Api-Key"],
+    allow_headers=["*", "X-Provider-Api-Key", "X-Execution-Mode"],
+    expose_headers=["X-Provider-Api-Key", "X-Execution-Mode"],
 )
 
 @app.get("/health", tags=["Health Check"])

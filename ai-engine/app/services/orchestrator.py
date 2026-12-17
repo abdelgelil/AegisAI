@@ -74,8 +74,82 @@ class LocalLLMFallback:
         )
 
 
+class LiteLLMRouter:
+    """Route requests through LiteLLM without storing provider keys globally."""
+
+    async def execute(
+        self,
+        request: LLMExecuteRequest,
+        *,
+        mode: str,
+        context: str,
+        provider_api_key: str | None,
+    ) -> str:
+        from app.services.llm_router import generate_completion
+
+        prompt = request.prompt
+        if context:
+            prompt = f"Context:\n{context}\n\nQuestion:\n{request.prompt}"
+        try:
+            return await generate_completion(
+                messages=[{"role": "user", "content": prompt}],
+                mode=mode,
+                provider=request.provider,
+                model=(
+                    request.model
+                    if mode == "byok" or request.mode == "local"
+                    else settings.LLM_MODEL_NAME
+                ),
+                api_key=provider_api_key if mode == "byok" else None,
+                temperature=request.temperature,
+            )
+        except HTTPException:
+            raise
+        except Exception:
+            # Provider SDK exceptions may include credential-bearing request data.
+            raise HTTPException(status_code=503, detail="The selected LLM service is unavailable.") from None
+
+    async def validate_key(self, request: KeyValidateRequest) -> KeyValidateResponse:
+        from app.api.v1.endpoints.llm_playground import _provider_model
+        import inspect
+        import litellm
+
+        try:
+            result = await asyncio.to_thread(
+                litellm.check_valid_key,
+                model=_provider_model(request.provider, settings.LLM_MODEL_NAME),
+                api_key=request.api_key,
+            )
+            if inspect.isawaitable(result):
+                result = await result
+        except Exception:
+            return KeyValidateResponse(
+                valid=False,
+                provider=request.provider,
+                message="The provider key could not be validated.",
+            )
+        valid = result if isinstance(result, bool) else bool(
+            result.get("valid", False) if isinstance(result, dict) else result
+        )
+        return KeyValidateResponse(
+            valid=valid,
+            provider=request.provider,
+            message="API key is valid." if valid else "The provider rejected this API key.",
+        )
+
+
+def _document_id(chunk: ChunkModel) -> UUID | None:
+    value = (getattr(chunk, "metadata_json", None) or {}).get("document_id")
+    if value is None:
+        return None
+    try:
+        return UUID(str(value))
+    except (TypeError, ValueError):
+        return None
+
+
 security_scanner = DefaultSecurityScanner()
-llm_router: LLMRouter = LocalLLMFallback()
+llm_router: LLMRouter = LiteLLMRouter()
 
 async def retrieve_chunks(
     db: AsyncSession,
@@ -248,11 +322,13 @@ class GatewayOrchestrator:
             retrieved_chunks=[
                 RetrievedChunk(
                     chunk_id=chunk.id,
+                    document_id=_document_id(chunk),
                     text=chunk.text,
                     score=score,
                     source=chunk.document_name or (chunk.metadata_json or {}).get("source_filename"),
+                    is_poisoned=chunk.is_poisoned,
                 )
-                for chunk, score in clean_matches
+                for chunk, score in matches[: request.top_k]
             ],
             document_context_used=context_used,
             latency_ms=latency_ms,

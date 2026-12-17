@@ -61,7 +61,13 @@ def _hash(value: str) -> str:
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
-def _split_pages(pages: list[ParsedPage], filename: str, chunk_size: int, chunk_overlap: int) -> list[dict[str, Any]]:
+def _split_pages(
+    pages: list[ParsedPage],
+    filename: str,
+    chunk_size: int,
+    chunk_overlap: int,
+    document_id: str | None = None,
+) -> list[dict[str, Any]]:
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=chunk_size,
         chunk_overlap=chunk_overlap,
@@ -80,20 +86,23 @@ def _split_pages(pages: list[ParsedPage], filename: str, chunk_size: int, chunk_
                 continue
             chunk_id = uuid.uuid4()
             source_material = f"{filename.casefold()}|{page.page_number}|{position}"
+            chunk_metadata = {
+                "chunk_id": str(chunk_id),
+                "source_filename": filename,
+                "page_number": page.page_number,
+                "section_header": page.section_header,
+                "position": position,
+                "start_index": item.metadata.get("start_index", 0),
+            }
+            if document_id is not None:
+                chunk_metadata["document_id"] = document_id
             output.append({
                 "id": chunk_id,
                 "text": body,
                 "position": position,
                 "content_hash": _hash(body),
                 "source_key": hashlib.sha256(source_material.encode()).hexdigest(),
-                "metadata_json": {
-                    "chunk_id": str(chunk_id),
-                    "source_filename": filename,
-                    "page_number": page.page_number,
-                    "section_header": page.section_header,
-                    "position": position,
-                    "start_index": item.metadata.get("start_index", 0),
-                },
+                "metadata_json": chunk_metadata,
             })
             position += 1
     return output
@@ -115,7 +124,10 @@ async def ingest_document(
         raise
     except Exception as exc:
         raise ValueError("The uploaded file could not be parsed") from exc
-    candidates = await asyncio.to_thread(_split_pages, pages, filename, chunk_size, chunk_overlap)
+    document_id = str(uuid.uuid5(project_id, filename.casefold()))
+    candidates = await asyncio.to_thread(
+        _split_pages, pages, filename, chunk_size, chunk_overlap, document_id
+    )
     prior = await find_existing_chunks(db, project_id, candidates)
 
     to_embed: list[dict[str, Any]] = []
@@ -126,7 +138,9 @@ async def ingest_document(
         same_source = prior.get(f"source:{row['source_key']}")
         if same_content:
             row["id"] = same_content.id
-            row["metadata_json"] = dict(same_content.metadata_json or row["metadata_json"])
+            existing_metadata = dict(same_content.metadata_json or row["metadata_json"])
+            existing_metadata.setdefault("document_id", document_id)
+            row["metadata_json"] = existing_metadata
             row["metadata_json"]["chunk_id"] = str(same_content.id)
             duplicate_count += 1
             continue
