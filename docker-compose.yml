@@ -64,11 +64,11 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - ./ai-engine:/app
-    command: ["celery", "-A", "app.worker:celery_app", "worker", "--loglevel=info"]
+    command: ["celery", "-A", "app.worker:celery_app", "worker", "--loglevel=info", "--concurrency=2"]
     healthcheck:
       test: ["CMD", "python", "-c", "from app.worker import celery_app; assert celery_app.control.ping(timeout=2)"]
-      interval: 15s
-      timeout: 5s
+      interval: 30s
+      timeout: 20s
       retries: 5
       start_period: 20s
     depends_on:
