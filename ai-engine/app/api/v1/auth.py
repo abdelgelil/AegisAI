@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +17,7 @@ from app.core.security import (
     require_roles,
     verify_password,
 )
+from app.core.rate_limit import enforce_email_limit
 from app.models.auth import UserModel
 from app.schemas.auth import (
     BootstrapAdminRequest,
@@ -62,10 +63,12 @@ def _set_session_cookie(response: Response, user: UserModel) -> None:
 @router.post("/bootstrap", response_model=UserEnvelope, status_code=status.HTTP_201_CREATED)
 async def bootstrap_first_admin(
     payload: BootstrapAdminRequest,
+    request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
 ) -> UserEnvelope:
     """Create the first administrator once, serialized with a PostgreSQL advisory lock."""
+    await enforce_email_limit(request, "bootstrap", str(payload.email), 5)
     ensure_auth_configured()
     await db.execute(text("SELECT pg_advisory_xact_lock(:lock_id)"), {"lock_id": _BOOTSTRAP_LOCK_ID})
     if await users_exist(db):
@@ -91,10 +94,12 @@ async def bootstrap_first_admin(
 @router.post("/signup", response_model=UserEnvelope, status_code=status.HTTP_201_CREATED)
 async def signup(
     payload: UserSignupRequest,
+    request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
 ) -> UserEnvelope:
     """Register from an approved job title; elevated roles await admin approval."""
+    await enforce_email_limit(request, "signup", str(payload.email), 5)
     ensure_auth_configured()
     role = role_for_position(payload.position)
     if role is None:
@@ -129,9 +134,11 @@ async def signup(
 @router.post("/login", response_model=UserEnvelope)
 async def login(
     credentials: UserLoginRequest,
+    request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
 ) -> UserEnvelope:
+    await enforce_email_limit(request, "login", str(credentials.email), 10)
     ensure_auth_configured()
     email = str(credentials.email).strip().lower()
     result = await db.execute(select(UserModel).where(UserModel.email == email))

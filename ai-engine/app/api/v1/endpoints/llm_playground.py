@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.config import settings
+from app.core.rate_limit import rate_limit_ip
 from app.schemas.rag import Citation, EvaluationScores, RAGQueryResponse
 from app.schemas.gateway import LLMExecuteRequest
 from app.schemas.playground import (
@@ -41,7 +42,11 @@ def _provider_model(provider: str, model: str) -> str:
     return model if "/" in model else f"{provider}/{model}"
 
 
-@execution_router.post("/llm/execute", response_model=HybridExecutionResponse)
+@execution_router.post(
+    "/llm/execute",
+    response_model=HybridExecutionResponse,
+    dependencies=[Depends(rate_limit_ip("llm_execute", 30))],
+)
 async def execute_hybrid(
     payload: HybridExecutionRequest,
     db: AsyncSession = Depends(get_db),
@@ -80,7 +85,11 @@ async def execute_hybrid(
     )
 
 
-@execution_router.post("/llm/validate-key", response_model=KeyValidationResponse)
+@execution_router.post(
+    "/llm/validate-key",
+    response_model=KeyValidationResponse,
+    dependencies=[Depends(rate_limit_ip("validate_key", 10))],
+)
 async def validate_provider_key(payload: KeyValidationRequest) -> KeyValidationResponse:
     """Verify a provider key without storing it or changing LiteLLM global state."""
     model_name = _provider_model(payload.provider, payload.model)
@@ -121,6 +130,7 @@ async def validate_provider_key(payload: KeyValidationRequest) -> KeyValidationR
 @router.post(
     "/prompt",
     response_model=PromptResponse | RAGQueryResponse,
+    dependencies=[Depends(rate_limit_ip("prompt", 30))],
     summary="Run a prompt against a local LLM",
     description="Send an ad hoc prompt to an Ollama model and return its response.",
     responses={503: {"description": "The LLM backend is unavailable, timed out, or rejected the request."}},

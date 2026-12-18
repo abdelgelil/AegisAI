@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.config import settings
+from app.core.rate_limit import rate_limit_user
 from app.core.security import get_current_user
 from app.models.auth import UserModel
 from app.schemas.guardrail import SecurityVerdict
@@ -19,7 +20,11 @@ from app.services.project_service import get_owned_project
 router = APIRouter()
 
 
-@router.post("/query", response_model=RAGAPIResponse)
+@router.post(
+    "/query",
+    response_model=RAGAPIResponse,
+    dependencies=[Depends(rate_limit_user("rag", 20))],
+)
 async def query_rag(
     payload: RAGQueryRequest,
     request: Request,

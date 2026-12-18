@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, s
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.rate_limit import rate_limit_user
 from app.core.security import get_current_user
 from app.models.auth import UserModel
 from app.services.ingestion import ingest_document
@@ -19,7 +20,12 @@ MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 ALLOWED_EXTENSIONS = {".txt", ".md", ".pdf"}
 
 
-@router.post("/upload", response_model=dict, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/upload",
+    response_model=dict,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit_user("upload", 10))],
+)
 async def upload_document(
     file: UploadFile = File(...),
     project_id: UUID = Form(...),
