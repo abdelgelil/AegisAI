@@ -15,8 +15,16 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pypdf import PdfReader
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.security.scanner import DefaultSecurityScanner
 from app.services.embedding import embedding_service
-from app.services.vector_store import find_existing_chunks, upsert_chunks
+from app.services.vector_store import find_existing_chunks, update_chunk_flags, upsert_chunks
+
+_chunk_scanner = DefaultSecurityScanner()
+
+
+def _is_poisoned(text: str) -> bool:
+    """G2: flag a chunk that carries an injection or jailbreak pattern. Rules only, no model calls."""
+    return bool(_chunk_scanner.injection_categories(text))
 
 
 @dataclass(frozen=True)
@@ -101,6 +109,7 @@ def _split_pages(
                 "text": body,
                 "position": position,
                 "content_hash": _hash(body),
+                "is_poisoned": _is_poisoned(body),
                 "source_key": hashlib.sha256(source_material.encode()).hexdigest(),
                 "metadata_json": chunk_metadata,
             })
@@ -131,6 +140,7 @@ async def ingest_document(
     prior = await find_existing_chunks(db, project_id, candidates)
 
     to_embed: list[dict[str, Any]] = []
+    flag_updates: dict[uuid.UUID, bool] = {}
     duplicate_count = 0
     replaced_count = 0
     for row in candidates:
@@ -142,6 +152,8 @@ async def ingest_document(
             existing_metadata.setdefault("document_id", document_id)
             row["metadata_json"] = existing_metadata
             row["metadata_json"]["chunk_id"] = str(same_content.id)
+            if bool(same_content.is_poisoned) != row["is_poisoned"]:
+                flag_updates[same_content.id] = row["is_poisoned"]
             duplicate_count += 1
             continue
         if same_source:
@@ -158,11 +170,17 @@ async def ingest_document(
             row["project_id"] = project_id
             row["embedding"] = vector
         await upsert_chunks(db, to_embed)
+    if flag_updates:
+        await update_chunk_flags(db, flag_updates)
 
     return {
         "total_chunks": len(candidates),
         "inserted_chunks": len(to_embed) - replaced_count,
         "replaced_chunks": replaced_count,
         "duplicate_chunks": duplicate_count,
-        "chunks": [{**row["metadata_json"], "text": row["text"]} for row in candidates],
+        "flagged_chunks": sum(1 for row in candidates if row["is_poisoned"]),
+        "chunks": [
+            {**row["metadata_json"], "text": row["text"], "is_poisoned": row["is_poisoned"]}
+            for row in candidates
+        ],
     }

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Sequence
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.chunk import ChunkModel
@@ -50,6 +50,7 @@ async def upsert_chunks(db: AsyncSession, rows: Sequence[dict[str, Any]]) -> Non
             "embedding": stmt.excluded.embedding,
             "metadata_json": stmt.excluded.metadata_json,
             "content_hash": stmt.excluded.content_hash,
+            "is_poisoned": stmt.excluded.is_poisoned,
             "position": stmt.excluded.position,
             "created_at": stmt.excluded.created_at,
         },
@@ -60,6 +61,21 @@ async def upsert_chunks(db: AsyncSession, rows: Sequence[dict[str, Any]]) -> Non
     except Exception as exc:
         await db.rollback()
         raise VectorStoreError("Chunk upsert failed") from exc
+
+
+async def update_chunk_flags(db: AsyncSession, flags: dict[uuid.UUID, bool]) -> None:
+    """Set is_poisoned on chunks that were stored before the current rules ran."""
+    if not flags:
+        return
+    try:
+        for value in (True, False):
+            ids = [chunk_id for chunk_id, flag in flags.items() if flag is value]
+            if ids:
+                await db.execute(update(ChunkModel).where(ChunkModel.id.in_(ids)).values(is_poisoned=value))
+        await db.commit()
+    except Exception as exc:
+        await db.rollback()
+        raise VectorStoreError("Chunk flag update failed") from exc
 
 
 async def similarity_search(

@@ -100,6 +100,15 @@ class DefaultSecurityScanner:
             raise ValueError("Llama Guard returned an invalid classification")
         return decision == "unsafe"
 
+    def injection_categories(self, text: str) -> list[ThreatCategory]:
+        """Rule-only injection check. No model calls, so it is safe to run on every chunk at upload."""
+        categories: list[ThreatCategory] = []
+        if self._injection.search(text):
+            categories.append(ThreatCategory.PROMPT_INJECTION)
+        if self._jailbreak.search(text):
+            categories.append(ThreatCategory.JAILBREAK)
+        return categories
+
     async def scan(self, text: str, requested_mode: str) -> SecurityVerdict:
         started = time.perf_counter()
         categories: list[ThreatCategory] = []
