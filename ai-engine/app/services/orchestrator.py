@@ -328,7 +328,7 @@ class GatewayOrchestrator:
                     source=chunk.document_name or (chunk.metadata_json or {}).get("source_filename"),
                     is_poisoned=chunk.is_poisoned,
                 )
-                for chunk, score in matches[: request.top_k]
+                for chunk, score in clean_matches
             ],
             document_context_used=context_used,
             latency_ms=latency_ms,
