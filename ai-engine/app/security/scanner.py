@@ -100,6 +100,10 @@ class DefaultSecurityScanner:
             raise ValueError("Llama Guard returned an invalid classification")
         return decision == "unsafe"
 
+    def find_secrets(self, text: str) -> list[str]:
+        """Return the secret-looking strings in text. Used to stop a model answer from leaking them."""
+        return [match.group(0) for match in self._secret.finditer(text)]
+
     def injection_categories(self, text: str) -> list[ThreatCategory]:
         """Rule-only injection check. No model calls, so it is safe to run on every chunk at upload."""
         categories: list[ThreatCategory] = []

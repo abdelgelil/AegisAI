@@ -23,6 +23,7 @@ from app.schemas.gateway import (
     RetrievedChunk,
 )
 from app.schemas.guardrail import SecurityVerdict, ThreatCategory
+from app.security.output_guard import SAFE_MESSAGE, output_guard
 from app.security.scanner import DefaultSecurityScanner
 from app.services.embedding import embedding_service
 from app.services.hallucination import evaluate_hallucination
@@ -213,6 +214,11 @@ class GatewayOrchestrator:
             context="",
             provider_api_key=provider_api_key,
         )
+        output_check = output_guard.check(generated, question=request.prompt)
+        if output_check.blocked:
+            generated = SAFE_MESSAGE
+            verdict.detected_entities.extend(output_check.categories)
+            verdict.message = "Answer withheld by output policy."
         latency_ms = (time.perf_counter() - started) * 1000
         await self._write_audit(
             db,
@@ -296,8 +302,13 @@ class GatewayOrchestrator:
             context=context,
             provider_api_key=provider_api_key,
         )
+        output_check = output_guard.check(generated, question=request.query)
+        if output_check.blocked:
+            generated = SAFE_MESSAGE
+            verdict.detected_entities.extend(output_check.categories)
+            verdict.message = "Answer withheld by output policy."
         context_used = bool(clean_matches)
-        if context_used:
+        if context_used and not output_check.blocked:
             hallucination = await evaluate_hallucination(
                 answer=generated,
                 context_chunks=[chunk.text for chunk, _ in clean_matches],
@@ -337,6 +348,7 @@ class GatewayOrchestrator:
             hallucination_action=hallucination.action,
             hallucination_status=hallucination.status,
             unsupported_claims=hallucination.unsupported_claims,
+            output_blocked=output_check.blocked,
         )
 
     async def validate_key(self, request: KeyValidateRequest) -> KeyValidateResponse:

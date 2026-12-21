@@ -60,6 +60,7 @@ class AegisResponse(_GatewayModel):
     hallucination_action: Literal["allow", "flag", "block"] = "allow"
     hallucination_status: Literal["evaluated", "skipped", "timeout", "error"] = "skipped"
     unsupported_claims: list[str] = Field(default_factory=list)
+    output_blocked: bool = False
 
 
 class AegisRAGResponse(AegisResponse):

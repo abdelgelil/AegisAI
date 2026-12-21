@@ -89,7 +89,7 @@ async def query_rag(
         for chunk in result.retrieved_chunks
     ]
     gate_decision = (
-        "BLOCK" if result.hallucination_action == "block"
+        "BLOCK" if result.output_blocked or result.hallucination_action == "block"
         else "FLAG" if result.is_hallucination
         else "PASS" if result.hallucination_status == "evaluated"
         else "NOT_EVALUATED"
@@ -135,7 +135,9 @@ async def query_rag(
         },
         gate_decision=gate_decision,
         block_reason=(
-            "faithfulness_below_threshold"
+            "output_policy"
+            if result.output_blocked
+            else "faithfulness_below_threshold"
             if result.hallucination_action == "block"
             else None
         ),
