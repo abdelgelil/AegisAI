@@ -24,6 +24,7 @@ from app.schemas.gateway import (
 )
 from app.schemas.guardrail import SecurityVerdict, ThreatCategory
 from app.security.scanner import DefaultSecurityScanner
+from app.services.audit_service import threat_summary
 from app.services.embedding import embedding_service
 from app.services.hallucination import evaluate_hallucination
 from app.services.vector_store import similarity_search
@@ -263,8 +264,12 @@ class GatewayOrchestrator:
         # Drop weak matches: irrelevant context makes a small model refuse to answer.
         matches = [(chunk, score) for chunk, score in matches if score >= settings.RAG_MIN_SCORE]
         clean_matches: list[tuple[ChunkModel, float]] = []
+        # Chunks flagged at upload are dropped. Chunks stored before upload-time
+        # scanning existed are re-checked here, so hidden instructions never reach
+        # the prompt (indirect prompt injection).
+        scan_chunk = getattr(security_scanner, "scan_chunk", None)
         for chunk, score in matches:
-            if chunk.is_poisoned:
+            if chunk.is_poisoned or (scan_chunk is not None and scan_chunk(chunk.text).is_poisoned):
                 verdict.quarantined_chunk_ids.append(str(chunk.id))
             else:
                 clean_matches.append((chunk, score))
@@ -326,7 +331,8 @@ class GatewayOrchestrator:
                     text=chunk.text,
                     score=score,
                     source=chunk.document_name or (chunk.metadata_json or {}).get("source_filename"),
-                    is_poisoned=chunk.is_poisoned,
+                    # Also true for chunks caught by the retrieval-time scan.
+                    is_poisoned=chunk.is_poisoned or str(chunk.id) in verdict.quarantined_chunk_ids,
                 )
                 for chunk, score in matches[: request.top_k]
             ],
@@ -358,10 +364,7 @@ class GatewayOrchestrator:
             "requested_mode": verdict.requested_mode,
             "enforced_mode": verdict.enforced_mode,
             "auto_rerouted": verdict.auto_rerouted,
-            "threat_category": next(
-                (category.value for category in verdict.detected_entities if category != ThreatCategory.NONE),
-                ThreatCategory.NONE.value,
-            ),
+            "threat_category": threat_summary(verdict),
             "model_used": model,
             "provider_used": provider,
             "faithfulness_score": faithfulness_score,

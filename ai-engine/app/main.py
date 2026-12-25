@@ -14,6 +14,10 @@ from app.models import document as _document_models  # Register legacy document 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     from redis.asyncio import Redis
+    from app.services.audit_service import install_log_scrubbing
+
+    # Redact secrets (API keys, cards, passwords) from every log line from here on.
+    install_log_scrubbing()
 
     app.state.redis = Redis.from_url(settings.REDIS_URL, decode_responses=True)
     try:

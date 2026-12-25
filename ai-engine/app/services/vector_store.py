@@ -48,6 +48,7 @@ async def upsert_chunks(db: AsyncSession, rows: Sequence[dict[str, Any]]) -> Non
         set_={
             "text": stmt.excluded.text,
             "embedding": stmt.excluded.embedding,
+            "is_poisoned": stmt.excluded.is_poisoned,
             "metadata_json": stmt.excluded.metadata_json,
             "content_hash": stmt.excluded.content_hash,
             "position": stmt.excluded.position,
