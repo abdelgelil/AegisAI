@@ -19,12 +19,24 @@ from app.security.scanner import DefaultSecurityScanner
 from app.services.embedding import embedding_service
 from app.services.vector_store import find_existing_chunks, update_chunk_flags, upsert_chunks
 
+
 _chunk_scanner = DefaultSecurityScanner()
 
 
-def _is_poisoned(text: str) -> bool:
-    """G2: flag a chunk that carries an injection or jailbreak pattern. Rules only, no model calls."""
-    return bool(_chunk_scanner.injection_categories(text))
+def flag_poisoned_chunks(rows: list[dict[str, Any]]) -> int:
+    """Scan chunks for hidden instructions (indirect prompt injection).
+
+    Sets row["is_poisoned"] and records which rules fired in the chunk metadata,
+    so the orchestrator quarantines the chunk at query time. Returns the count.
+    """
+    poisoned = 0
+    for row in rows:
+        result = _chunk_scanner.scan_chunk(row["text"])
+        row["is_poisoned"] = result.is_poisoned
+        if result.is_poisoned:
+            row["metadata_json"]["security_flags"] = list(result.rules)
+            poisoned += 1
+    return poisoned
 
 
 @dataclass(frozen=True)
@@ -109,7 +121,6 @@ def _split_pages(
                 "text": body,
                 "position": position,
                 "content_hash": _hash(body),
-                "is_poisoned": _is_poisoned(body),
                 "source_key": hashlib.sha256(source_material.encode()).hexdigest(),
                 "metadata_json": chunk_metadata,
             })
@@ -138,6 +149,9 @@ async def ingest_document(
         _split_pages, pages, filename, chunk_size, chunk_overlap, document_id
     )
     prior = await find_existing_chunks(db, project_id, candidates)
+
+    # Scan every chunk, duplicates too, so a stored flag follows the current rules.
+    poisoned_count = flag_poisoned_chunks(candidates)
 
     to_embed: list[dict[str, Any]] = []
     flag_updates: dict[uuid.UUID, bool] = {}
@@ -178,6 +192,7 @@ async def ingest_document(
         "inserted_chunks": len(to_embed) - replaced_count,
         "replaced_chunks": replaced_count,
         "duplicate_chunks": duplicate_count,
+        "poisoned_chunks": poisoned_count,
         "flagged_chunks": sum(1 for row in candidates if row["is_poisoned"]),
         "chunks": [
             {**row["metadata_json"], "text": row["text"], "is_poisoned": row["is_poisoned"]}
