@@ -16,7 +16,27 @@ from pypdf import PdfReader
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.embedding import embedding_service
+from app.security.scanner import DefaultSecurityScanner
 from app.services.vector_store import find_existing_chunks, upsert_chunks
+
+
+_chunk_scanner = DefaultSecurityScanner()
+
+
+def flag_poisoned_chunks(rows: list[dict[str, Any]]) -> int:
+    """Scan chunks for hidden instructions (indirect prompt injection).
+
+    Sets row["is_poisoned"] and records which rules fired in the chunk metadata,
+    so the orchestrator quarantines the chunk at query time. Returns the count.
+    """
+    poisoned = 0
+    for row in rows:
+        result = _chunk_scanner.scan_chunk(row["text"])
+        row["is_poisoned"] = result.is_poisoned
+        if result.is_poisoned:
+            row["metadata_json"]["security_flags"] = list(result.rules)
+            poisoned += 1
+    return poisoned
 
 
 @dataclass(frozen=True)
@@ -150,6 +170,8 @@ async def ingest_document(
             replaced_count += 1
         to_embed.append(row)
 
+    poisoned_count = flag_poisoned_chunks(to_embed)
+
     if to_embed:
         vectors = await asyncio.to_thread(embedding_service.embed_documents, [row["text"] for row in to_embed])
         for row, vector in zip(to_embed, vectors, strict=True):
@@ -164,5 +186,6 @@ async def ingest_document(
         "inserted_chunks": len(to_embed) - replaced_count,
         "replaced_chunks": replaced_count,
         "duplicate_chunks": duplicate_count,
+        "poisoned_chunks": poisoned_count,
         "chunks": [{**row["metadata_json"], "text": row["text"]} for row in candidates],
     }
