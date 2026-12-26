@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     AUTH_JWT_SECRET_KEY: str | None = None
     AUTH_TOKEN_TTL_MINUTES: int = 720
     AUTH_COOKIE_SECURE: bool = False
+    # Public API mode is the default; set true to require signed sessions.
+    AUTH_REQUIRED: bool = False
 
     @property
     def DB_IS_POOLED(self) -> bool:

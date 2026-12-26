@@ -9,7 +9,12 @@ from pydantic import BaseModel, ConfigDict, Field
 class ProjectCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
-    name: str = Field(min_length=1, max_length=160)
+    name: str = Field(
+        min_length=1,
+        max_length=160,
+        examples=["Support Knowledge Base"],
+        description="A name for this project.",
+    )
     description: str | None = Field(default=None, max_length=4000)
     endpoint_url: str | None = Field(default=None, alias="endpointUrl", max_length=2048)
 

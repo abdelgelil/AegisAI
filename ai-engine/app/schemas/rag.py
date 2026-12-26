@@ -13,7 +13,9 @@ class RAGQueryRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     project_id: UUID | None = Field(
-        default=None, alias="projectId", description="Optional project UUID used to scope retrieval"
+        default=None,
+        alias="projectId",
+        description="Optional existing project UUID from GET /api/v1/projects/. Omit for general chat.",
     )
     query: str = Field(min_length=1, max_length=8000)
     top_k: int = Field(default=5, alias="topK", ge=1, le=50)

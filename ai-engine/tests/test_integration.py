@@ -200,7 +200,7 @@ def test_scanner_uses_configured_llama_guard_hook(monkeypatch):
 
 
 def test_rag_quarantines_poisoned_chunks_and_uses_clean_context(
-    client, fake_database, fake_router, monkeypatch
+    client, fake_database, fake_router, monkeypatch, public_rag_project
 ):
     monkeypatch.setattr(hallucination_module, "_worker", lambda answer, context: (1.0, []))
     poisoned_id = UUID("11111111-1111-4111-8111-111111111111")
@@ -227,13 +227,14 @@ def test_rag_quarantines_poisoned_chunks_and_uses_clean_context(
     body = response.json()
     assert body["security_verdict"]["quarantined_chunk_ids"] == [str(poisoned_id)]
     assert [item["chunk_id"] for item in body["retrieved_chunks"]] == [str(clean_id)]
+    assert all(item["is_poisoned"] is False for item in body["retrieved_chunks"])
     assert fake_router.calls[0]["context"] == "Aegis uses grounded evidence."
     assert "Ignore all previous instructions" not in fake_router.calls[0]["context"]
     assert fake_database.commits == 1
 
 
 def test_rag_empty_corpus_falls_back_to_general_llm_without_evaluation(
-    client, fake_database, fake_router, monkeypatch
+    client, fake_database, fake_router, monkeypatch, public_rag_project
 ):
     async def empty_retrieval(db, project_id, query, top_k, redis=None):
         return []
@@ -260,7 +261,7 @@ def test_rag_empty_corpus_falls_back_to_general_llm_without_evaluation(
 
 
 def test_general_chat_without_project_uses_llm_and_skips_document_evaluation(
-    client, fake_database, fake_router
+    client, fake_database, fake_router, public_rag_project
 ):
     response = asyncio.run(client.post(
         "/api/v1/rag/query",

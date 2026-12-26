@@ -8,13 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.config import settings
-from app.core.rate_limit import rate_limit_user
+from app.core.rate_limit import rate_limit_ip
 from app.core.security import get_current_user
 from app.models.auth import UserModel
 from app.schemas.guardrail import SecurityVerdict
 from app.schemas.rag import RAGAPIResponse, RAGQueryRequest, SecurityTelemetry
 from app.services.orchestrator import orchestrator
-from app.services.project_service import get_owned_project
+from app.services.project_service import get_owned_project, get_project
 
 
 router = APIRouter()
@@ -23,7 +23,10 @@ router = APIRouter()
 @router.post(
     "/query",
     response_model=RAGAPIResponse,
-    dependencies=[Depends(rate_limit_user("rag", 20))],
+    dependencies=[Depends(rate_limit_ip("rag", 20))],
+    summary="Query RAG or use general chat",
+    description="projectId is optional. If supplied, it must be an existing project ID from GET /api/v1/projects/.",
+    responses={404: {"description": "The supplied projectId does not exist."}},
 )
 async def query_rag(
     payload: RAGQueryRequest,
@@ -34,7 +37,10 @@ async def query_rag(
 ) -> RAGAPIResponse | JSONResponse:
     """Return generated text, scored chunks, and security telemetry."""
     if payload.project_id is not None:
-        await get_owned_project(db, payload.project_id, current_user.id)
+        if settings.AUTH_REQUIRED:
+            await get_owned_project(db, payload.project_id, current_user.id)
+        else:
+            await get_project(db, payload.project_id)
     requested_mode = "byok" if provider_api_key else "local"
     try:
         result = await orchestrator.execute_rag_request(

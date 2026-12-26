@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import hash_password
 from app.models.auth import UserModel
-from app.schemas.auth import RoleEnum
+from app.schemas.auth import PositionEnum, RoleEnum
 
 
 POSITION_ROLES: dict[str, RoleEnum] = {
@@ -34,8 +34,9 @@ POSITION_ROLES: dict[str, RoleEnum] = {
 }
 
 
-def role_for_position(position: str) -> RoleEnum | None:
-    return POSITION_ROLES.get(position.strip())
+def role_for_position(position: str | PositionEnum) -> RoleEnum | None:
+    normalized = position.value if isinstance(position, PositionEnum) else position.strip()
+    return POSITION_ROLES.get(normalized)
 
 
 async def email_exists(db: AsyncSession, email: str) -> bool:

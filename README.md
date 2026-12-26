@@ -22,11 +22,11 @@ AegisAI is a FastAPI service for guarded LLM execution and document-backed RAG, 
    docker compose up --build
    ```
 
-7. Check `http://localhost:8000/health`, then open `http://localhost:8000/docs`.
+7. Check `http://localhost:5000/health`, then open `http://localhost:5000/docs`.
 
-On a new database, call `POST /api/v1/auth/bootstrap` once from a trusted local network to create the initial administrator. After that, users can sign up; auditor and administrator role requests remain pending until an administrator approves them at `/api/v1/auth/users/pending`.
+Call `POST /api/v1/auth/bootstrap` once to create the initial administrator. `AUTH_REQUIRED` defaults to `false`: API routes are public, and the bootstrap administrator is used as the shared owner for project creation. Signup still derives roles from the selected position, but admin approval endpoints are public in this mode. Set `AUTH_REQUIRED=true` and configure `AUTH_JWT_SECRET_KEY` to require signed sessions and role checks.
 
-For the React app's real auth mode, set `VITE_API_URL=http://localhost:8000/api/v1` in `frontend/.env.local`. The frontend sends requests with credentials so the browser includes the HTTP-only session cookie. The API also accepts a bearer token for notebook and command-line clients.
+Set `VITE_API_URL=http://localhost:5000/api/v1` in `frontend/.env.local` to connect the React app to the backend. In public mode, no session cookie is required. When `AUTH_REQUIRED=true`, the frontend uses the HTTP-only session cookie; notebook and command-line clients can send a bearer token.
 
 Docker Compose starts the Celery worker alongside the API. It connects to Ollama on the host through `host.docker.internal`. The frontend development server is expected at `http://localhost:5173`.
 
@@ -39,7 +39,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-uvicorn app.main:app --reload
+uvicorn app.main:app --reload --port 5000
 ```
 
 Run Redis, Neon Postgres, and Ollama separately for this mode. Set `REDIS_URL` to the local Redis instance and set `OLLAMA_BASE_URL` to the Ollama server. Apply the database migrations before using document or RAG endpoints.

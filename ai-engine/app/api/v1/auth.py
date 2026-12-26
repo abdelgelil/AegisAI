@@ -60,7 +60,13 @@ def _set_session_cookie(response: Response, user: UserModel) -> None:
     )
 
 
-@router.post("/bootstrap", response_model=UserEnvelope, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/bootstrap",
+    response_model=UserEnvelope,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create the initial administrator (one time)",
+    responses={409: {"description": "The initial administrator has already been configured."}},
+)
 async def bootstrap_first_admin(
     payload: BootstrapAdminRequest,
     request: Request,
@@ -69,7 +75,8 @@ async def bootstrap_first_admin(
 ) -> UserEnvelope:
     """Create the first administrator once, serialized with a PostgreSQL advisory lock."""
     await enforce_email_limit(request, "bootstrap", str(payload.email), 5)
-    ensure_auth_configured()
+    if settings.AUTH_REQUIRED:
+        ensure_auth_configured()
     await db.execute(text("SELECT pg_advisory_xact_lock(:lock_id)"), {"lock_id": _BOOTSTRAP_LOCK_ID})
     if await users_exist(db):
         await db.rollback()
@@ -80,18 +87,25 @@ async def bootstrap_first_admin(
             name=payload.full_name,
             email=str(payload.email),
             password=payload.password,
-            position=payload.position,
+            position=payload.position.value,
             role=RoleEnum.CLIENT_ADMIN,
             status="active",
         )
     except IntegrityError:
         await db.rollback()
         raise HTTPException(status_code=409, detail="Initial administrator could not be created.") from None
-    _set_session_cookie(response, user)
+    if settings.AUTH_REQUIRED:
+        _set_session_cookie(response, user)
     return UserEnvelope(user=_user_response(user))
 
 
-@router.post("/signup", response_model=UserEnvelope, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/signup",
+    response_model=UserEnvelope,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create an account",
+    responses={409: {"description": "This email already has an account; choose a different email."}},
+)
 async def signup(
     payload: UserSignupRequest,
     request: Request,
@@ -100,7 +114,8 @@ async def signup(
 ) -> UserEnvelope:
     """Register from an approved job title; elevated roles await admin approval."""
     await enforce_email_limit(request, "signup", str(payload.email), 5)
-    ensure_auth_configured()
+    if settings.AUTH_REQUIRED:
+        ensure_auth_configured()
     role = role_for_position(payload.position)
     if role is None:
         raise HTTPException(status_code=422, detail="Select a valid position.")
@@ -119,19 +134,25 @@ async def signup(
             name=payload.full_name,
             email=email,
             password=payload.password,
-            position=payload.position,
+            position=payload.position.value,
             role=role,
             status=user_status,
         )
     except IntegrityError:
         await db.rollback()
         raise HTTPException(status_code=409, detail="An account with this email already exists.") from None
-    if user.is_active and user.status == "active":
+    if settings.AUTH_REQUIRED and user.is_active and user.status == "active":
         _set_session_cookie(response, user)
     return UserEnvelope(user=_user_response(user))
 
 
-@router.post("/login", response_model=UserEnvelope)
+@router.post(
+    "/login",
+    response_model=UserEnvelope,
+    summary="Check account credentials",
+    description="API access is public unless AUTH_REQUIRED=true. Login is only needed when signed sessions are enabled.",
+    responses={401: {"description": "The email or password was not accepted."}},
+)
 async def login(
     credentials: UserLoginRequest,
     request: Request,
@@ -139,7 +160,8 @@ async def login(
     db: AsyncSession = Depends(get_db),
 ) -> UserEnvelope:
     await enforce_email_limit(request, "login", str(credentials.email), 10)
-    ensure_auth_configured()
+    if settings.AUTH_REQUIRED:
+        ensure_auth_configured()
     email = str(credentials.email).strip().lower()
     result = await db.execute(select(UserModel).where(UserModel.email == email))
     user = result.scalar_one_or_none()
@@ -149,7 +171,8 @@ async def login(
         raise HTTPException(status_code=401, detail="Incorrect email or password.")
     if user.status != "active":
         raise HTTPException(status_code=403, detail="Your account is waiting for administrator approval.")
-    _set_session_cookie(response, user)
+    if settings.AUTH_REQUIRED:
+        _set_session_cookie(response, user)
     return UserEnvelope(user=_user_response(user))
 
 
@@ -170,6 +193,8 @@ async def logout(response: Response) -> Response:
 async def get_current_user_profile(
     current_user: UserModel = Depends(get_current_user),
 ) -> UserEnvelope:
+    if not settings.AUTH_REQUIRED:
+        return UserEnvelope(user=None)
     return UserEnvelope(user=_user_response(current_user))
 
 

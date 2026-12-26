@@ -142,7 +142,9 @@ class FakeLLMRouter:
         ("Aegis uses retrieved documents to answer questions.", True, True),
     ],
 )
-def test_rag_endpoint_returns_faithfulness_result(monkeypatch, context_text, expected_hallucination, strict_mode):
+def test_rag_endpoint_returns_faithfulness_result(
+    monkeypatch, public_rag_project, context_text, expected_hallucination, strict_mode
+):
     db = FakeDatabase()
     app.dependency_overrides[get_db] = lambda: db
     monkeypatch.setattr(orchestrator_module, "llm_router", FakeLLMRouter())
@@ -201,7 +203,7 @@ def test_rag_endpoint_returns_faithfulness_result(monkeypatch, context_text, exp
     assert not hasattr(db.audit_rows[0], "prompt")
 
 
-def test_rag_endpoint_returns_success_when_evaluation_times_out(monkeypatch):
+def test_rag_endpoint_returns_success_when_evaluation_times_out(monkeypatch, public_rag_project):
     db = FakeDatabase()
     app.dependency_overrides[get_db] = lambda: db
     monkeypatch.setattr(orchestrator_module, "llm_router", FakeLLMRouter())
@@ -242,7 +244,7 @@ def test_rag_endpoint_returns_success_when_evaluation_times_out(monkeypatch):
     assert body["gateDecision"] == "NOT_EVALUATED"
 
 
-def test_rag_endpoint_keeps_relevant_chunk_below_previous_cutoff(monkeypatch):
+def test_rag_endpoint_keeps_relevant_chunk_below_previous_cutoff(monkeypatch, public_rag_project):
     db = FakeDatabase()
     app.dependency_overrides[get_db] = lambda: db
     monkeypatch.setattr(config.settings, "RAG_MIN_SCORE", 0.35)

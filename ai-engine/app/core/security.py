@@ -11,6 +11,7 @@ import time
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -114,6 +115,25 @@ async def get_current_user(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> UserModel:
+    if not settings.AUTH_REQUIRED:
+        result = await db.execute(
+            select(UserModel)
+            .where(
+                UserModel.role == "CLIENT_ADMIN",
+                UserModel.status == "active",
+                UserModel.is_active.is_(True),
+            )
+            .order_by(UserModel.created_at)
+            .limit(1)
+        )
+        bootstrap_admin = result.scalar_one_or_none()
+        if bootstrap_admin is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Run the one-time admin bootstrap before using the public API.",
+            )
+        return bootstrap_admin
+
     token = request.cookies.get("aegis_access_token")
     authorization = request.headers.get("Authorization", "")
     if not token and authorization.lower().startswith("bearer "):

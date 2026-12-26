@@ -1,4 +1,4 @@
-"""Project routes restricted to the authenticated owner's records."""
+"""Public project routes; bootstrap admin is used as the shared project owner."""
 
 from uuid import UUID
 
@@ -7,11 +7,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.config import settings
 from app.core.security import get_current_user
 from app.models.auth import UserModel
 from app.models.project import ProjectModel
 from app.schemas.project import ProjectCreate, ProjectResponse
-from app.services.project_service import get_owned_project
+from app.services.project_service import get_owned_project, get_project as load_project
 
 
 router = APIRouter()
@@ -22,11 +23,10 @@ async def list_projects(
     db: AsyncSession = Depends(get_db),
     current_user: UserModel = Depends(get_current_user),
 ) -> list[ProjectResponse]:
-    result = await db.execute(
-        select(ProjectModel)
-        .where(ProjectModel.owner_id == current_user.id)
-        .order_by(ProjectModel.created_at.desc())
-    )
+    statement = select(ProjectModel).order_by(ProjectModel.created_at.desc())
+    if settings.AUTH_REQUIRED:
+        statement = statement.where(ProjectModel.owner_id == current_user.id)
+    result = await db.execute(statement)
     return [ProjectResponse.model_validate(project) for project in result.scalars().all()]
 
 
@@ -55,5 +55,9 @@ async def get_project(
     db: AsyncSession = Depends(get_db),
     current_user: UserModel = Depends(get_current_user),
 ) -> ProjectResponse:
-    project = await get_owned_project(db, project_id, current_user.id)
+    project = (
+        await get_owned_project(db, project_id, current_user.id)
+        if settings.AUTH_REQUIRED
+        else await load_project(db, project_id)
+    )
     return ProjectResponse.model_validate(project)
