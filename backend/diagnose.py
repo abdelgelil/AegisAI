@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Diagnose Docker, PostgreSQL TCP access, asyncpg, and pgvector for AegisAI.
 
-From the ai-engine directory:
+From the backend directory:
     python diagnose.py
 
 From the repository root:
-    python ai-engine\diagnose.py
+    python backend\diagnose.py
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from urllib.parse import urlparse
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 ROOT = SCRIPT_DIR if (SCRIPT_DIR / "docker-compose.yml").exists() else SCRIPT_DIR.parent
-BACKEND = ROOT / "ai-engine"
+BACKEND = ROOT / "backend"
 COLORS = {"PASS": "\033[32m", "WARN": "\033[33m", "FAIL": "\033[31m", "SKIP": "\033[36m", "RESET": "\033[0m"}
 COLOR_ENABLED = sys.stdout.isatty() and "NO_COLOR" not in os.environ
 failures = 0
@@ -152,7 +152,7 @@ async def verify_database(database_url: str) -> None:
 
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--env-file", default=str(BACKEND / ".env"), help="backend .env file (default: ai-engine/.env)")
+    parser.add_argument("--env-file", default=str(BACKEND / ".env"), help="backend .env file (default: backend/.env)")
     parser.add_argument("--compose-file", default=str(ROOT / "docker-compose.yml"), help="project Docker Compose file")
     parser.add_argument("--service", default="postgres", help="PostgreSQL service name in Compose")
     parser.add_argument("--host", default="127.0.0.1", help="host address to use for TCP test")
@@ -168,7 +168,7 @@ async def main() -> int:
     if env_path.is_file():
         report("PASS", ".env file", "exists")
     else:
-        report("FAIL", ".env file", "missing; create ai-engine/.env with DATABASE_URL")
+        report("FAIL", ".env file", "missing; create backend/.env with DATABASE_URL")
     env = read_dotenv(env_path)
     database_url = os.environ.get("DATABASE_URL") or env.get("DATABASE_URL", "")
 

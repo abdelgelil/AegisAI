@@ -1,4 +1,4 @@
-# Dev stack: ai-engine (FastAPI) + Redis. Database = Neon (cloud), Ollama = on the host.
+# Dev stack: backend (FastAPI) + Redis. Database = Neon (cloud), Ollama = on the host.
 services:
   redis:
     image: redis:7-alpine
@@ -16,11 +16,11 @@ services:
 
   ai-engine:
     build:
-      context: ./ai-engine
+      context: ./backend
       dockerfile: Dockerfile
     container_name: aegis_ai_engine
     env_file:
-      - ./ai-engine/.env          # Shared DATABASE_URL and model settings.
+      - ./backend/.env            # Shared DATABASE_URL and model settings.
     environment:
       # Override: inside the container "localhost" is the container itself.
       REDIS_URL: redis://redis:6379/0
@@ -33,7 +33,7 @@ services:
     ports:
       - "5000:5000"
     volumes:
-      - ./ai-engine:/app          # dev only: live code reload
+      - ./backend:/app            # dev only: live code reload
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "5000", "--reload", "--reload-dir", "/app/app"]
     healthcheck:
       # Liveness only. Do NOT use /healthz: a sleeping Neon DB would mark the container unhealthy.
@@ -49,11 +49,11 @@ services:
 
   celery_worker:
     build:
-      context: ./ai-engine
+      context: ./backend
       dockerfile: Dockerfile
     container_name: aegis_ai_celery_worker
     env_file:
-      - ./ai-engine/.env
+      - ./backend/.env
     environment:
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/1}
@@ -63,7 +63,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
-      - ./ai-engine:/app
+      - ./backend:/app
     command: ["celery", "-A", "app.worker:celery_app", "worker", "--loglevel=info", "--concurrency=2"]
     healthcheck:
       test: ["CMD", "python", "-c", "from app.worker import celery_app; assert celery_app.control.ping(timeout=2)"]

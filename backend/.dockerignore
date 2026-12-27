@@ -3,7 +3,7 @@
 .env.*
 !.env.example
 
-# Virtual environments (yours is inside ai-engine)
+# Virtual environments
 .venv*/
 venv/
 env/

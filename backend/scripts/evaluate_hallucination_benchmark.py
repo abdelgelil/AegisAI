@@ -110,7 +110,7 @@ async def _run(limit: int | None, output_path: Path, timeout_seconds: float | No
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--limit", type=int, help="Run only the first N cases; default runs the complete frozen set.")
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="Write judge-only results under ai-engine.")
+    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="Write judge-only results under backend.")
     parser.add_argument("--timeout-seconds", type=float, help="Override the judge timeout for this benchmark run only.")
     args = parser.parse_args()
     asyncio.run(_run(args.limit, args.output.resolve(), args.timeout_seconds))
