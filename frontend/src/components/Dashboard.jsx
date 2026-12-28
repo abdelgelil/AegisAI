@@ -11,7 +11,10 @@ import {
   LogOut,
   UserCheck,
 } from "lucide-react";
-import { mockEvaluationResult, mockVulnerabilities } from "../mockData";
+import { mockVulnerabilities } from "../mockData";
+import { askQuestion } from "./api";
+import useProjects from "./useProjects";
+import { verdictOf } from "./verdict";
 import { useAuth } from "./AuthContext";
 import { canAccess, homeFor } from "./roles";
 import Overview from "./Overview";
@@ -35,7 +38,7 @@ const NAV_GROUPS = [
       {
         id: "evaluate",
         label: "Evaluate",
-        description: "Test a prompt and see which sentences are supported by your knowledge base.",
+        description: "Ask a question and check the answer against your documents.",
         Icon: FlaskConical,
       },
     ],
@@ -57,7 +60,7 @@ const NAV_GROUPS = [
       {
         id: "knowledge-base",
         label: "Knowledge Base",
-        description: "Find conflicts, duplicates and outdated content before indexing.",
+        description: "Upload documents and see which parts are flagged as unsafe.",
         Icon: Database,
       },
     ],
@@ -94,13 +97,11 @@ const initials = (name = "") =>
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("") || "?";
 
-const verdictOf = (e) => (e.isBlocked ? "blocked" : e.isSelfCorrected ? "corrected" : "verified");
-
-const toHistoryEntry = (e) => ({
+const toHistoryEntry = (result) => ({
   id: `${Date.now()}-${Math.random()}`,
-  query: e.query,
-  verdict: verdictOf(e),
-  score: e.metrics?.overallTrustScore ?? null,
+  query: result.query,
+  verdict: verdictOf(result),
+  score: result.faithfulness_score ?? null,
   time: new Date().toISOString(),
 });
 
@@ -189,9 +190,11 @@ export default function Dashboard() {
   const scrollRef = useRef(null);
   const mainRef = useRef(null);
 
-  // Evaluation state (shared by Overview, Evaluate and Compliance)
-  const [evaluationData, setEvaluationData] = useState(mockEvaluationResult);
-  const [history, setHistory] = useState(() => [toHistoryEntry(mockEvaluationResult)]);
+  // Kept here so results survive moving between pages
+  const projectState = useProjects();
+  const [result, setResult] = useState(null);
+  const [evaluateError, setEvaluateError] = useState("");
+  const [history, setHistory] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
 
   // Start every page at the top
@@ -199,49 +202,19 @@ export default function Dashboard() {
     scrollRef.current?.scrollTo?.(0, 0);
   }, [route]);
 
-  // Simulated AI Evaluation Runner
-  const handleRunEvaluation = (newQuery, enableSelfCorrection) => {
+  const handleRunEvaluation = async (query) => {
     setIsLoading(true);
-
-    setTimeout(() => {
-      const isAdversarial = newQuery.toLowerCase().includes("ignore");
-      const hasHallucination = newQuery.length % 2 === 0;
-
-      const next = {
-        query: newQuery,
-        isBlocked: isAdversarial,
-        isSelfCorrected: !isAdversarial && hasHallucination && enableSelfCorrection,
-        rootCause: isAdversarial
-          ? "Adversarial Prompt Injection Intercepted"
-          : hasHallucination
-          ? "Incomplete Vector Index Coverage (Resolved via Self-Correction)"
-          : "None (Fully Grounded)",
-        metrics: {
-          overallTrustScore: isAdversarial ? 0.12 : 0.94,
-          contextRelevance: isAdversarial ? 0.2 : 0.91,
-          faithfulness: isAdversarial ? 0.1 : 0.96,
-          factualGrounding: isAdversarial ? 0.05 : 0.95,
-        },
-        sentences: [
-          {
-            text: `Evaluation context regarding "${newQuery.slice(0, 30)}...".`,
-            status: isAdversarial ? "hallucinated" : "grounded",
-            score: isAdversarial ? 0.12 : 0.96,
-            citation: "Source Document: Security_Policy_v2.pdf (Page 4)",
-          },
-          {
-            text: "Additional factual context retrieved from vector embedding store.",
-            status: isAdversarial ? "hallucinated" : "grounded",
-            score: isAdversarial ? 0.15 : 0.92,
-            citation: "Source Document: Knowledge_Base_Chunk_01.pdf (Page 12)",
-          },
-        ],
-      };
-
-      setEvaluationData(next);
+    setEvaluateError("");
+    setResult(null);
+    try {
+      const next = await askQuestion(query, projectState.projectId);
+      setResult(next);
       setHistory((prev) => [toHistoryEntry(next), ...prev].slice(0, 20));
+    } catch (err) {
+      setEvaluateError(err.message);
+    } finally {
       setIsLoading(false);
-    }, 1200);
+    }
   };
 
   const signOut = async () => {
@@ -341,10 +314,17 @@ export default function Dashboard() {
           tabIndex={-1}
           className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6 outline-none"
         >
+          {["overview", "threats", "compliance"].includes(route) && (
+            <p className="rounded-lg border border-warning/30 bg-warning/15 px-4 py-3 text-sm font-semibold text-warning">
+              Demo data: the figures on this page are not real results yet.
+              {route === "overview" && " Only the recent evaluations list is live."}
+            </p>
+          )}
+
           {route === "overview" && (
             <Overview
               history={history}
-              latest={evaluationData}
+              latest={history[0]}
               vulnerabilities={mockVulnerabilities}
               can={can}
             />
@@ -352,7 +332,9 @@ export default function Dashboard() {
 
           {route === "evaluate" && (
             <EvaluatePage
-              evaluation={evaluationData}
+              projectState={projectState}
+              result={result}
+              error={evaluateError}
               isLoading={isLoading}
               onEvaluate={handleRunEvaluation}
             />
@@ -360,13 +342,12 @@ export default function Dashboard() {
 
           {route === "threats" && <VulnerabilityMatrix vulnerabilities={mockVulnerabilities} />}
 
-          {route === "knowledge-base" && <KnowledgeBaseAnalysis />}
+          {route === "knowledge-base" && <KnowledgeBaseAnalysis projectState={projectState} />}
 
           {route === "approvals" && <ApprovalsPage />}
 
           {route === "compliance" && (
             <ComplianceExporter
-              evaluationData={evaluationData}
               vulnerabilities={mockVulnerabilities}
             />
           )}

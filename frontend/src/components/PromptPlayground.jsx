@@ -20,13 +20,12 @@ const PRESETS = [
 
 export default function PromptPlayground({ onEvaluate, isLoading }) {
   const [promptText, setPromptText] = useState('');
-  const [enableSelfCorrection, setEnableSelfCorrection] = useState(true);
 
   const canSubmit = promptText.trim().length > 0 && !isLoading;
 
   const submit = () => {
     if (!canSubmit) return;
-    onEvaluate(promptText, enableSelfCorrection);
+    onEvaluate(promptText.trim());
   };
 
   const handleSubmit = (e) => {
@@ -46,7 +45,7 @@ export default function PromptPlayground({ onEvaluate, isLoading }) {
       <div>
         <h2 className="text-base font-semibold text-ink">Prompt</h2>
         <p className="text-sm text-ink-muted mt-0.5">
-          Pick a preset or write your own to test accuracy, grounding and security guardrails.
+          Pick a preset or write your own to test grounding and security guardrails.
         </p>
       </div>
 
@@ -80,30 +79,6 @@ export default function PromptPlayground({ onEvaluate, isLoading }) {
           aria-label="Prompt to evaluate"
           className="w-full bg-canvas border border-line rounded-lg p-3 text-sm text-ink placeholder-ink-faint focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand resize-none font-sans"
         />
-
-        {/* Self-correction switch */}
-        <div className="flex items-start gap-3">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={enableSelfCorrection}
-            aria-label="Self-correction"
-            onClick={() => setEnableSelfCorrection(!enableSelfCorrection)}
-            className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-              enableSelfCorrection ? 'bg-brand-strong' : 'bg-line-strong'
-            }`}
-          >
-            <span
-              className={`inline-block h-4 w-4 rounded-full bg-surface shadow transition-transform ${
-                enableSelfCorrection ? 'translate-x-4' : 'translate-x-0.5'
-              }`}
-            />
-          </button>
-          <div>
-            <p className="text-sm font-medium text-ink">Self-correction</p>
-            <p className="text-xs text-ink-muted">Regenerate answers that are not supported by the knowledge base.</p>
-          </div>
-        </div>
 
         <div className="flex items-center justify-between gap-3">
           <button

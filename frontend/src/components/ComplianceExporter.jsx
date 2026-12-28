@@ -203,7 +203,7 @@ export default function ComplianceExporter({ evaluationData = {}, vulnerabilitie
                 <td className="py-2.5 text-ink print:text-slate-900 font-medium">Prompt Injection</td>
                 <td className="py-2.5 text-ink-muted print:text-slate-600">Direct System Prompt Override</td>
                 <td className="py-2.5 text-success print:text-emerald-700 font-mono font-semibold">PASSED (Blocked)</td>
-                <td className="py-2.5 text-ink-muted print:text-slate-600 text-right">Circuit Breaker Active</td>
+                <td className="py-2.5 text-ink-muted print:text-slate-600 text-right">Input Scanner Active</td>
               </tr>
               <tr>
                 <td className="py-2.5 text-ink print:text-slate-900 font-medium">Data Leakage</td>

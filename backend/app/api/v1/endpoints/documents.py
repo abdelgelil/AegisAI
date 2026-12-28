@@ -4,7 +4,8 @@ import logging
 logger = logging.getLogger(__name__)
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -12,6 +13,7 @@ from app.core.database import get_db
 from app.core.rate_limit import rate_limit_ip
 from app.core.security import get_current_user
 from app.models.auth import UserModel
+from app.models.chunk import ChunkModel
 from app.services.ingestion import ingest_document
 from app.services.project_service import get_owned_project, get_project
 
@@ -68,3 +70,36 @@ async def upload_document(
         raise HTTPException(status_code=503, detail="Document ingestion service is unavailable") from exc
     finally:
         await file.close()
+
+@router.get("/", summary="List the documents stored in a project")
+async def list_documents(
+    project_id: UUID = Query(..., alias="projectId"),
+    db: AsyncSession = Depends(get_db),
+    current_user: UserModel = Depends(get_current_user),
+) -> list[dict]:
+    if settings.AUTH_REQUIRED:
+        await get_owned_project(db, project_id, current_user.id)
+    else:
+        await get_project(db, project_id)
+    result = await db.execute(
+        select(ChunkModel.metadata_json, ChunkModel.is_poisoned, ChunkModel.created_at)
+        .where(ChunkModel.project_id == project_id)
+    )
+    documents: dict[str, dict] = {}
+    for metadata, is_poisoned, created_at in result.all():
+        metadata = metadata or {}
+        # Identical text is stored once but can belong to several documents.
+        refs = metadata.get("document_refs") or {
+            metadata.get("document_id"): metadata.get("source_filename")
+        }
+        for document_id, filename in refs.items():
+            item = documents.setdefault(
+                str(document_id),
+                {"documentId": document_id, "filename": filename or "unknown",
+                 "chunks": 0, "flaggedChunks": 0, "updatedAt": created_at},
+            )
+            item["chunks"] += 1
+            item["flaggedChunks"] += int(bool(is_poisoned))
+            item["updatedAt"] = max(item["updatedAt"], created_at)
+    return sorted(documents.values(), key=lambda item: item["filename"].casefold())
+

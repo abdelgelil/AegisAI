@@ -12,6 +12,7 @@ from app.core.security import get_current_user
 from app.main import app
 
 ROUTES = [
+    ("GET", f"/api/v1/documents/?projectId={uuid.uuid4()}", None),
     ("GET", "/api/v1/audit/logs", None),
     ("POST", "/api/v1/llm/execute", {"prompt": "hi", "mode": "local", "model": "m"}),
     ("POST", "/api/v1/llm/validate-key", {"provider": "openai", "model": "m", "api_key": "k"}),

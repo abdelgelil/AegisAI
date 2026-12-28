@@ -1,11 +1,6 @@
 import React from 'react';
 import { ArrowRight, FlaskConical } from 'lucide-react';
-
-const VERDICT_BADGE = {
-  verified: { label: 'Verified', cls: 'bg-success/15 text-success border-success/30' },
-  corrected: { label: 'Self-corrected', cls: 'bg-warning/15 text-warning border-warning/30' },
-  blocked: { label: 'Blocked', cls: 'bg-danger/15 text-danger border-danger/30' },
-};
+import { VERDICTS } from './verdict';
 
 const SEVERITY_BADGE = {
   Critical: 'bg-danger/15 text-danger border-danger/30',
@@ -52,10 +47,7 @@ function Kpi({ href, label, value, tone = 'text-ink', hint }) {
 export default function Overview({ history = [], latest, vulnerabilities = [], can = () => true }) {
   const link = (page) => (can(page) ? `#/${page}` : undefined);
 
-  const sentences = latest?.sentences ?? [];
-  const grounded = sentences.filter((s) => s.status === 'grounded').length;
-  const groundedPct = sentences.length ? Math.round((grounded / sentences.length) * 100) : null;
-  const trust = latest?.metrics?.overallTrustScore ?? null;
+  const faithfulness = latest?.score ?? null;
   const blockedInSession = history.filter((h) => h.verdict === 'blocked').length;
 
   const attention = [
@@ -69,12 +61,12 @@ export default function Overview({ history = [], latest, vulnerabilities = [], c
   return (
     <div className="space-y-6">
       {/* KPI row */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Kpi
           href={link('evaluate')}
-          label="Trust Score"
-          value={trust == null ? '—' : `${Math.round(trust * 100)}%`}
-          tone={scoreColor(trust)}
+          label="Faithfulness"
+          value={faithfulness == null ? '—' : `${Math.round(faithfulness * 100)}%`}
+          tone={scoreColor(faithfulness)}
           hint="Latest evaluation"
         />
         <Kpi
@@ -82,13 +74,6 @@ export default function Overview({ history = [], latest, vulnerabilities = [], c
           label="Threats Blocked"
           value={vulnerabilities.length + blockedInSession}
           hint="Red-team + live"
-        />
-        <Kpi
-          href={link('evaluate')}
-          label="Grounded"
-          value={groundedPct == null ? '—' : `${groundedPct}%`}
-          tone={scoreColor(groundedPct == null ? null : groundedPct / 100)}
-          hint="Sentences verified"
         />
         <Kpi href={link('knowledge-base')} label="KB Health" value={`${KB_HEALTH}%`} tone="text-warning" hint="Pre-index scan" />
         <Kpi
@@ -130,7 +115,7 @@ export default function Overview({ history = [], latest, vulnerabilities = [], c
                 </thead>
                 <tbody className="divide-y divide-line">
                   {history.slice(0, 6).map((h) => {
-                    const badge = VERDICT_BADGE[h.verdict];
+                    const badge = VERDICTS[h.verdict];
                     return (
                       <tr key={h.id}>
                         <td className="py-2.5 pr-3 text-ink max-w-[16rem] truncate" title={h.query}>
