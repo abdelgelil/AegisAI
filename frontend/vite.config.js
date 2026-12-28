@@ -8,7 +8,5 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
-  server: {
-    port: 3000, // Runs frontend on port 3000 as requested in project guide
-  }
+  server: { port: 3000, proxy: { '/api': 'http://localhost:5000' } }
 })
