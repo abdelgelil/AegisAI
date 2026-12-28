@@ -7,49 +7,34 @@ from app.core.config import settings
 from app.core.database import engine, Base
 from app.models.audit import AuditLog  # Register audit table in Base.metadata.
 from app.models.chunk import DocumentChunk  # Register vector table in Base.metadata.
-from app.models.auth import UserModel  # Register authenticated user table in Base.metadata.
-from app.models.project import ProjectModel  # Register owned projects table in Base.metadata.
 from app.models import document as _document_models  # Register legacy document tables.
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     from redis.asyncio import Redis
-    from app.services.audit_service import install_log_scrubbing
-
-    # Redact secrets (API keys, cards, passwords) from every log line from here on.
-    install_log_scrubbing()
 
     app.state.redis = Redis.from_url(settings.REDIS_URL, decode_responses=True)
-    try:
-        await app.state.redis.ping()
-        print("Redis connection verified.")
-    except Exception as e:
-        print(f"Warning: Redis startup check failed: {e}")
-
     # Startup: Connect to PostgreSQL and verify pgvector extension
     print("Application starting up... Connecting to PostgreSQL & pgvector...")
     try:
         async with engine.begin() as conn:
             # Test basic connection
             await conn.execute(text("SELECT 1"))
-            if settings.DB_BOOTSTRAP_ON_STARTUP:
-                # Ensure pgvector extension exists
-                await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector;"))
-                # Bootstrap the initial schema. For managed deployments, replace this
-                # with versioned Alembic migrations before applying schema changes.
-                await conn.run_sync(Base.metadata.create_all)
-        print("Database connection established successfully.")
+            # Ensure pgvector extension exists
+            await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector;"))
+            # Bootstrap the initial schema. For managed deployments, replace this
+            # with versioned Alembic migrations before applying schema changes.
+            await conn.run_sync(Base.metadata.create_all)
+        print("Database connection established and pgvector extension verified successfully.")
     except Exception as e:
         print(f"Warning: Database startup check failed: {e}")
-
+    
     yield
-
-    # Shutdown: Close Redis & dispose database engine
+    
+    # Shutdown: Dispose database engine
     print("Application shutting down...")
     try:
         await app.state.redis.aclose()
-    except Exception as e:
-        print(f"Error closing Redis connection: {e}")
     finally:
         await engine.dispose()
 
@@ -65,8 +50,7 @@ app.add_middleware(
     allow_origins=["http://localhost:5173"],
     allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*", "X-Provider-Api-Key", "X-Execution-Mode"],
-    expose_headers=["X-Provider-Api-Key", "X-Execution-Mode"],
+    allow_headers=["*", "X-Provider-Api-Key"],
 )
 
 @app.get("/health", tags=["Health Check"])
@@ -99,7 +83,7 @@ async def db_check():
         async with engine.connect() as conn:
             version_res = await conn.execute(text("SELECT version();"))
             db_version = version_res.scalar()
-
+            
             ext_res = await conn.execute(text("SELECT extname FROM pg_extension WHERE extname = 'vector';"))
             vector_active = ext_res.scalar() is not None
 
@@ -110,8 +94,9 @@ async def db_check():
             }
     except Exception as e:
         raise HTTPException(
-            status_code=500,
+            status_code=500, 
             detail=f"Database connection failed: {str(e)}"
         )
+
 # Register the versioned API as one aggregate, preserving existing endpoints.
 app.include_router(api_v1_router, prefix="/api/v1")

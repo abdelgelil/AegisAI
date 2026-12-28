@@ -1,7 +1,6 @@
 """Shared request and response contracts for the AI security gateway."""
 
 from datetime import datetime
-from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -18,7 +17,6 @@ class LLMExecuteRequest(_GatewayModel):
     provider: str = Field(min_length=1)
     model: str = Field(min_length=1)
     mode: str = "cloud"
-    temperature: float = Field(default=0.1, ge=0, le=2)
 
 
 class KeyValidateRequest(_GatewayModel):
@@ -34,11 +32,9 @@ class KeyValidateResponse(_GatewayModel):
 
 class RetrievedChunk(_GatewayModel):
     chunk_id: UUID
-    document_id: UUID | None = None
     text: str
     score: float = Field(ge=0, le=1)
     source: str | None = None
-    is_poisoned: bool = False
 
 
 class RAGQueryRequest(_GatewayModel):
@@ -53,14 +49,7 @@ class AegisResponse(_GatewayModel):
     response: str
     security_verdict: SecurityVerdict
     retrieved_chunks: list[RetrievedChunk] = Field(default_factory=list)
-    document_context_used: bool = False
     latency_ms: float = Field(ge=0)
-    faithfulness_score: float | None = Field(default=None, ge=0, le=1)
-    is_hallucination: bool = False
-    hallucination_action: Literal["allow", "flag", "block"] = "allow"
-    hallucination_status: Literal["evaluated", "skipped", "timeout", "error"] = "skipped"
-    unsupported_claims: list[str] = Field(default_factory=list)
-    output_blocked: bool = False
 
 
 class AegisRAGResponse(AegisResponse):

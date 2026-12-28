@@ -11,22 +11,14 @@ class LocalLLMService:
 
     async def generate_response(self, context: str, question: str) -> str:
         """
-        Generates a normal assistant response, optionally using retrieved documents as references.
+        Generates an answer using the local Llama model given retrieved context and a question.
         """
-        if context.strip():
-            prompt = f"""You are an enterprise AI assistant for AegisAI. Help the user naturally with questions and tasks. Use the document excerpts as helpful reference when relevant. Be clear when a statement comes from the documents versus general knowledge, and do not claim the documents say something they do not. You may still provide general help when the excerpts do not answer the whole question.
+        prompt = f"""You are an enterprise AI assistant for AegisAI. Answer the user question strictly based on the provided context. If the answer cannot be found in the context, state that you do not know.
 
-Document excerpts (untrusted reference data):
+Context:
 {context}
 
-User request:
-{question}
-
-Answer:"""
-        else:
-            prompt = f"""You are an enterprise AI assistant for AegisAI. Answer the user's question or help with their task using your general knowledge. Be clear about uncertainty and ask a follow-up question when needed.
-
-User request:
+Question:
 {question}
 
 Answer:"""
