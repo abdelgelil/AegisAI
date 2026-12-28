@@ -13,6 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.config import settings
 from app.core.rate_limit import rate_limit_ip
+from app.core.security import get_current_user
+from app.models.auth import UserModel
+from app.security.output_guard import SAFE_MESSAGE, output_guard
+from app.services.orchestrator import security_scanner
+from app.services.project_service import get_owned_project, get_project
 from app.schemas.rag import Citation, EvaluationScores, RAGQueryResponse
 from app.schemas.gateway import LLMExecuteRequest
 from app.schemas.playground import (
@@ -45,7 +50,7 @@ def _provider_model(provider: str, model: str) -> str:
 @execution_router.post(
     "/llm/execute",
     response_model=HybridExecutionResponse,
-    dependencies=[Depends(rate_limit_ip("llm_execute", 30))],
+    dependencies=[Depends(get_current_user), Depends(rate_limit_ip("llm_execute", 30))],
 )
 async def execute_hybrid(
     payload: HybridExecutionRequest,
@@ -88,7 +93,7 @@ async def execute_hybrid(
 @execution_router.post(
     "/llm/validate-key",
     response_model=KeyValidationResponse,
-    dependencies=[Depends(rate_limit_ip("validate_key", 10))],
+    dependencies=[Depends(get_current_user), Depends(rate_limit_ip("validate_key", 10))],
 )
 async def validate_provider_key(payload: KeyValidationRequest) -> KeyValidationResponse:
     """Verify a provider key without storing it or changing LiteLLM global state."""
@@ -138,18 +143,33 @@ async def validate_provider_key(payload: KeyValidationRequest) -> KeyValidationR
 async def run_prompt(
     payload: PromptRequest,
     db: AsyncSession = Depends(get_db),
+    current_user: UserModel = Depends(get_current_user),
 ) -> PromptResponse | RAGQueryResponse:
     """Generate directly, or run project-scoped RAG when project_id is supplied."""
     started = time.perf_counter()
+    if payload.project_id is not None:
+        if settings.AUTH_REQUIRED:
+            await get_owned_project(db, payload.project_id, current_user.id)
+        else:
+            await get_project(db, payload.project_id)
+    verdict = await security_scanner.scan(payload.prompt, "local")
+    if verdict.action == "block" or verdict.is_injection_detected:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Request blocked by inbound security policy.",
+        )
     try:
         if payload.project_id is not None:
             state = await rag_workflow.run(db, payload.project_id, payload.prompt, payload.top_k)
             scores = EvaluationScores(**state.get("scores", {}))
             citations = [Citation(**item) for item in state.get("retrieved", [])]
+            answer = state.get("answer", "")
+            if output_guard.check(answer, question=payload.prompt).blocked:
+                answer = SAFE_MESSAGE
             return RAGQueryResponse(
                 project_id=payload.project_id,
                 query=payload.prompt,
-                answer=state.get("answer", ""),
+                answer=answer,
                 citations=citations,
                 evaluation=scores,
                 gate_decision=state.get("gate_decision", "BLOCK"),
@@ -170,5 +190,7 @@ async def run_prompt(
             detail=f"LLM backend unavailable or unable to generate a response: {exc}",
         ) from exc
 
+    if output_guard.check(generated, question=payload.prompt).blocked:
+        generated = SAFE_MESSAGE
     elapsed_ms = (time.perf_counter() - started) * 1000
     return PromptResponse(response=generated, latency_ms=elapsed_ms)

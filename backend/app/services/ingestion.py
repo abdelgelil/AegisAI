@@ -17,7 +17,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.security.scanner import DefaultSecurityScanner
 from app.services.embedding import embedding_service
-from app.services.vector_store import find_existing_chunks, update_chunk_flags, upsert_chunks
+from app.services.vector_store import (
+    find_existing_chunks,
+    release_stale_chunks,
+    update_chunk_flags,
+    upsert_chunks,
+)
 
 
 _chunk_scanner = DefaultSecurityScanner()
@@ -105,7 +110,10 @@ def _split_pages(
             if not body:
                 continue
             chunk_id = uuid.uuid4()
-            source_material = f"{filename.casefold()}|{page.page_number}|{position}"
+            content_hash = _hash(body)
+            # Keyed by content, not position: inserting text near the top of a new
+            # version must not overwrite a chunk that is still in the document.
+            source_material = f"{filename.casefold()}|{content_hash}"
             chunk_metadata = {
                 "chunk_id": str(chunk_id),
                 "source_filename": filename,
@@ -120,7 +128,7 @@ def _split_pages(
                 "id": chunk_id,
                 "text": body,
                 "position": position,
-                "content_hash": _hash(body),
+                "content_hash": content_hash,
                 "source_key": hashlib.sha256(source_material.encode()).hexdigest(),
                 "metadata_json": chunk_metadata,
             })
@@ -148,6 +156,12 @@ async def ingest_document(
     candidates = await asyncio.to_thread(
         _split_pages, pages, filename, chunk_size, chunk_overlap, document_id
     )
+    # A repeated section is stored once; two identical rows would break the insert.
+    unique: dict[str, dict[str, Any]] = {}
+    for row in candidates:
+        unique.setdefault(row["content_hash"], row)
+    repeated_count = len(candidates) - len(unique)
+    candidates = list(unique.values())
     prior = await find_existing_chunks(db, project_id, candidates)
 
     # Scan every chunk, duplicates too, so a stored flag follows the current rules.
@@ -155,11 +169,9 @@ async def ingest_document(
 
     to_embed: list[dict[str, Any]] = []
     flag_updates: dict[uuid.UUID, bool] = {}
-    duplicate_count = 0
-    replaced_count = 0
+    duplicate_count = repeated_count
     for row in candidates:
         same_content = prior.get(f"hash:{row['content_hash']}")
-        same_source = prior.get(f"source:{row['source_key']}")
         if same_content:
             row["id"] = same_content.id
             existing_metadata = dict(same_content.metadata_json or row["metadata_json"])
@@ -170,10 +182,8 @@ async def ingest_document(
                 flag_updates[same_content.id] = row["is_poisoned"]
             duplicate_count += 1
             continue
-        if same_source:
-            row["id"] = same_source.id
-            row["metadata_json"]["chunk_id"] = str(same_source.id)
-            replaced_count += 1
+        row["metadata_json"]["document_refs"] = {document_id: filename}
+        row["document_name"] = filename
         to_embed.append(row)
 
     if to_embed:
@@ -183,14 +193,22 @@ async def ingest_document(
                 raise RuntimeError(f"Embedding model returned {len(vector)} dimensions; expected 768")
             row["project_id"] = project_id
             row["embedding"] = vector
+    # Embedding succeeded, so it is safe to drop what the old version no longer has.
+    # Runs in the same transaction as the insert below.
+    removed_count = await release_stale_chunks(
+        db, project_id, document_id, filename, {row["content_hash"] for row in candidates}
+    )
+    if to_embed:
         await upsert_chunks(db, to_embed)
+    else:
+        await db.commit()
     if flag_updates:
         await update_chunk_flags(db, flag_updates)
 
     return {
         "total_chunks": len(candidates),
-        "inserted_chunks": len(to_embed) - replaced_count,
-        "replaced_chunks": replaced_count,
+        "inserted_chunks": len(to_embed),
+        "replaced_chunks": removed_count,
         "duplicate_chunks": duplicate_count,
         "poisoned_chunks": poisoned_count,
         "flagged_chunks": sum(1 for row in candidates if row["is_poisoned"]),

@@ -10,10 +10,14 @@ from langgraph.graph import END, StateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.embedding import embedding_service
+from app.security.scanner import DefaultSecurityScanner
 from app.services.evaluator import RAGEvaluator
 from app.services.local_llm import LocalLLMService
 from app.services.vector_store import similarity_search
 from app.core.config import settings
+
+
+_chunk_scanner = DefaultSecurityScanner()
 
 
 class RAGState(TypedDict, total=False):
@@ -62,10 +66,17 @@ class RAGWorkflow:
 
     async def retrieve(self, state: RAGState) -> dict[str, Any]:
         vector = await asyncio.to_thread(embedding_service.embed_text, state["query"])
-        matches = await similarity_search(state["db"], state["project_id"], vector, state["top_k"])
+        matches = await similarity_search(
+            state["db"], state["project_id"], vector, min(state["top_k"] * 4, 50)
+        )
         retrieved = []
         blocks = []
         for chunk, score in matches:
+            if len(retrieved) == state["top_k"]:
+                break
+            # Poisoned chunks never reach the prompt or the citations.
+            if chunk.is_poisoned or _chunk_scanner.scan_chunk(chunk.text).is_poisoned:
+                continue
             metadata = chunk.metadata_json or {}
             citation = {
                 "chunk_id": str(chunk.id),

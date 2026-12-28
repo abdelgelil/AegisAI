@@ -41,6 +41,10 @@ class Spy:
         async def fake_flags(db, flags):
             self.flag_calls.append(dict(flags))
 
+        async def fake_release(db, project_id, document_id, filename, keep_hashes):
+            return 0
+
+        monkeypatch.setattr(ingestion, "release_stale_chunks", fake_release)
         monkeypatch.setattr(ingestion, "find_existing_chunks", fake_find)
         monkeypatch.setattr(ingestion, "upsert_chunks", fake_upsert)
         monkeypatch.setattr(ingestion, "update_chunk_flags", fake_flags)
@@ -50,7 +54,11 @@ class Spy:
 
 
 def run_ingest(text, **kwargs):
-    return asyncio.run(ingestion.ingest_document(object(), uuid.uuid4(), "doc.txt", text.encode("utf-8"), **kwargs))
+    async def commit():
+        pass
+
+    db = SimpleNamespace(commit=commit)
+    return asyncio.run(ingestion.ingest_document(db, uuid.uuid4(), "doc.txt", text.encode("utf-8"), **kwargs))
 
 
 def test_rules_flag_injection_and_jailbreak_but_not_personal_data():

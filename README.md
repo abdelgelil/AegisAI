@@ -7,7 +7,7 @@ AegisAI is a FastAPI service for guarded LLM execution and document-backed RAG, 
 1. Install Docker Desktop and Ollama.
 2. Copy `.env.example` to `backend/.env` if that file does not already exist. Set `DATABASE_URL` to your Neon connection string. Keep the password private and do not commit `backend/.env`.
 3. Generate a private `AUTH_JWT_SECRET_KEY` of at least 32 characters and set it in `backend/.env`. Keep `AUTH_COOKIE_SECURE=false` only for local HTTP development; set it to `true` behind HTTPS.
-4. Review migration preconditions before changing Neon. Migration `001` changes the vector dimension and requires `document_chunks` to be empty; it is already applied on the Neon branch named `DB V1`, so do not rerun it there. For any other database, follow its safety notes and stop if the table contains data. Apply `002_gateway_audit_logs.sql` and `003_users_and_projects.sql` only if their tables do not already exist. The sample config disables startup DDL for the shared database.
+4. Review migration preconditions before changing Neon. Migration `001` changes the vector dimension and requires `document_chunks` to be empty; it is already applied on the Neon branch named `DB V1`, so do not rerun it there. For any other database, follow its safety notes and stop if the table contains data. For an empty database, run `000_base_document_chunks.sql` first, then `001` to `003`. Apply `002_gateway_audit_logs.sql` and `003_users_and_projects.sql` only if their tables do not already exist. The sample config disables startup DDL for the shared database.
 5. Pull the local models used by the defaults:
 
    ```powershell

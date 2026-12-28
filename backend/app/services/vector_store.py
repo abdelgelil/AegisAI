@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from typing import Any, Sequence
 import uuid
 
@@ -34,6 +35,51 @@ async def find_existing_chunks(
         existing[f"hash:{row.content_hash}"] = row
         existing[f"source:{row.source_key}"] = row
     return existing
+
+
+async def release_stale_chunks(
+    db: AsyncSession,
+    project_id: uuid.UUID,
+    document_id: str,
+    filename: str,
+    keep_hashes: set[str],
+) -> int:
+    """Sync a re-uploaded document with its stored chunks. Does not commit.
+
+    Identical text is stored once per project, so a chunk can belong to several
+    documents (metadata "document_refs"). A chunk this version no longer contains
+    is deleted only when no other document still uses it. Returns how many chunks
+    this document let go of.
+    """
+    result = await db.execute(select(ChunkModel).where(ChunkModel.project_id == project_id))
+    released = 0
+    for chunk in result.scalars().all():
+        metadata = dict(chunk.metadata_json or {})
+        refs = dict(metadata.get("document_refs") or {})
+        owner = metadata.get("document_id")
+        if owner and owner not in refs:
+            refs[owner] = metadata.get("source_filename")
+
+        if chunk.content_hash in keep_hashes:
+            if document_id not in refs:
+                chunk.metadata_json = {**metadata, "document_refs": {**refs, document_id: filename}}
+            continue
+        if document_id not in refs:
+            continue
+
+        released += 1
+        del refs[document_id]
+        if not refs:
+            await db.delete(chunk)
+            continue
+        other_id, other_name = next(iter(refs.items()))
+        chunk.metadata_json = {
+            **metadata, "document_refs": refs, "document_id": other_id, "source_filename": other_name,
+        }
+        chunk.document_name = other_name
+        chunk.source_key = hashlib.sha256(f"shared|{chunk.id}".encode()).hexdigest()
+    await db.flush()
+    return released
 
 
 async def upsert_chunks(db: AsyncSession, rows: Sequence[dict[str, Any]]) -> None:
