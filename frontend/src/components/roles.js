@@ -73,7 +73,7 @@ export const ROLE_ACCESS = {
   [ROLE.END_USER]: { pages: ['evaluate', 'knowledge-base'], home: 'evaluate' },
   [ROLE.SECURITY_AUDITOR]: { pages: ['overview', 'threats', 'compliance'], home: 'overview' },
   [ROLE.CLIENT_ADMIN]: {
-    pages: ['overview', 'evaluate', 'threats', 'knowledge-base', 'compliance'],
+    pages: ['overview', 'evaluate', 'threats', 'knowledge-base', 'compliance', 'approvals'],
     home: 'overview',
   },
 };

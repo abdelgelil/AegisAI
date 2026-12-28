@@ -163,6 +163,22 @@ export async function logout() {
   await request('/auth/logout', { method: 'POST' }).catch(() => {});
 }
 
+// Administrator only. The server checks the role; this UI only hides the page.
+export async function listPendingUsers() {
+  if (isMock) return allUsers().filter((u) => u.status === 'pending');
+  const { users } = await request('/auth/users/pending');
+  return users;
+}
+
+export async function approveUser(id) {
+  if (isMock) {
+    const saved = store.get(USERS_KEY) ?? [];
+    store.set(USERS_KEY, saved.map((u) => (u.id === id ? { ...u, status: 'active' } : u)));
+    return;
+  }
+  await request(`/auth/users/${encodeURIComponent(id)}/approve`, { method: 'POST' });
+}
+
 export async function getSession() {
   if (isMock) return store.get(SESSION_KEY);
   try {

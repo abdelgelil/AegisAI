@@ -9,6 +9,7 @@ import {
   Activity,
   Menu,
   LogOut,
+  UserCheck,
 } from "lucide-react";
 import { mockEvaluationResult, mockVulnerabilities } from "../mockData";
 import { useAuth } from "./AuthContext";
@@ -18,6 +19,7 @@ import EvaluatePage from "./EvaluatePage";
 import VulnerabilityMatrix from "./VulnerabilityMatrix";
 import KnowledgeBaseAnalysis from "./KnowledgeBaseAnalysis";
 import ComplianceExporter from "./ComplianceExporter";
+import ApprovalsPage from "./ApprovalsPage";
 
 // Navigation is grouped by what the user is trying to do.
 const NAV_GROUPS = [
@@ -57,6 +59,17 @@ const NAV_GROUPS = [
         label: "Knowledge Base",
         description: "Find conflicts, duplicates and outdated content before indexing.",
         Icon: Database,
+      },
+    ],
+  },
+  {
+    title: "Manage",
+    items: [
+      {
+        id: "approvals",
+        label: "Approvals",
+        description: "Approve accounts that are waiting for access.",
+        Icon: UserCheck,
       },
     ],
   },
@@ -348,6 +361,8 @@ export default function Dashboard() {
           {route === "threats" && <VulnerabilityMatrix vulnerabilities={mockVulnerabilities} />}
 
           {route === "knowledge-base" && <KnowledgeBaseAnalysis />}
+
+          {route === "approvals" && <ApprovalsPage />}
 
           {route === "compliance" && (
             <ComplianceExporter
