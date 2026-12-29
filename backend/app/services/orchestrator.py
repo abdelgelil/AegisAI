@@ -25,7 +25,7 @@ from app.schemas.gateway import (
 from app.schemas.guardrail import SecurityVerdict, ThreatCategory
 from app.security.output_guard import SAFE_MESSAGE, output_guard
 from app.security.scanner import DefaultSecurityScanner
-from app.services.audit_service import threat_summary
+from app.services.audit_service import OUTPUT_WITHHELD_MESSAGE, audit_label
 from app.services.embedding import embedding_service
 from app.services.hallucination import evaluate_hallucination
 from app.services.vector_store import similarity_search
@@ -219,7 +219,7 @@ class GatewayOrchestrator:
         if output_check.blocked:
             generated = SAFE_MESSAGE
             verdict.detected_entities.extend(output_check.categories)
-            verdict.message = "Answer withheld by output policy."
+            verdict.message = OUTPUT_WITHHELD_MESSAGE
         latency_ms = (time.perf_counter() - started) * 1000
         await self._write_audit(
             db,
@@ -311,7 +311,7 @@ class GatewayOrchestrator:
         if output_check.blocked:
             generated = SAFE_MESSAGE
             verdict.detected_entities.extend(output_check.categories)
-            verdict.message = "Answer withheld by output policy."
+            verdict.message = OUTPUT_WITHHELD_MESSAGE
         context_used = bool(clean_matches)
         if context_used and not output_check.blocked:
             hallucination = await evaluate_hallucination(
@@ -376,7 +376,7 @@ class GatewayOrchestrator:
             "requested_mode": verdict.requested_mode,
             "enforced_mode": verdict.enforced_mode,
             "auto_rerouted": verdict.auto_rerouted,
-            "threat_category": threat_summary(verdict),
+            "threat_category": audit_label(verdict),
             "model_used": model,
             "provider_used": provider,
             "faithfulness_score": faithfulness_score,

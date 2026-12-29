@@ -32,6 +32,8 @@ const post = (body) => ({
   body: JSON.stringify(body),
 });
 
+export const listAuditLogs = () => json('/audit/logs?limit=500');
+export const checkBackend = () => json('/db-check');
 export const listProjects = () => json('/projects/');
 export const createProject = (name) => json('/projects/', post({ name }));
 export const listDocuments = (projectId) => json(`/documents/?projectId=${encodeURIComponent(projectId)}`);

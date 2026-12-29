@@ -17,6 +17,7 @@ from app.schemas.guardrail import SecurityVerdict, ThreatCategory
 
 # gateway_audit_logs.threat_category is VARCHAR(64).
 _THREAT_COLUMN_LENGTH = 64
+OUTPUT_WITHHELD_MESSAGE = "Answer withheld by output policy."
 
 # Header-style secrets that content patterns may miss, e.g. a log line that
 # prints request headers: {'x-provider-api-key': 'abc123...'}
@@ -53,6 +54,22 @@ def threat_summary(verdict: SecurityVerdict) -> str:
     if not labels:
         return ThreatCategory.NONE.value
     return ",".join(labels)[:_THREAT_COLUMN_LENGTH]
+
+
+def audit_label(verdict: SecurityVerdict) -> str:
+    """Threat labels, led by what was done when the request or answer was stopped.
+
+    The categories alone cannot tell a blocked request from a withheld answer.
+    The marker goes first so the column limit never cuts it off.
+    """
+    summary = threat_summary(verdict)
+    if verdict.action == "block" or verdict.is_injection_detected:
+        marker = "BLOCKED"
+    elif verdict.message == OUTPUT_WITHHELD_MESSAGE:
+        marker = "WITHHELD"
+    else:
+        return summary
+    return f"{marker},{summary}"[:_THREAT_COLUMN_LENGTH]
 
 
 def redact_secrets(text: str) -> str:

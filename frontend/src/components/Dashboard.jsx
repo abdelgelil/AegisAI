@@ -6,15 +6,13 @@ import {
   Database,
   FileCheck,
   Cpu,
-  Activity,
   Menu,
   LogOut,
   UserCheck,
 } from "lucide-react";
-import { mockVulnerabilities } from "../mockData";
 import { askQuestion } from "./api";
 import useProjects from "./useProjects";
-import { verdictOf } from "./verdict";
+import EngineStatus from "./EngineStatus";
 import { useAuth } from "./AuthContext";
 import { canAccess, homeFor } from "./roles";
 import Overview from "./Overview";
@@ -49,7 +47,7 @@ const NAV_GROUPS = [
       {
         id: "threats",
         label: "Threat Matrix",
-        description: "Red-team results mapped to the OWASP Top 10 for LLM applications.",
+        description: "Real security events, mapped to the OWASP Top 10 for LLM applications.",
         Icon: ShieldAlert,
       },
     ],
@@ -82,7 +80,7 @@ const NAV_GROUPS = [
       {
         id: "compliance",
         label: "Compliance",
-        description: "Generate signed audit reports for the framework you choose.",
+        description: "Export a summary of recorded activity.",
         Icon: FileCheck,
       },
     ],
@@ -96,14 +94,6 @@ const initials = (name = "") =>
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("") || "?";
-
-const toHistoryEntry = (result) => ({
-  id: `${Date.now()}-${Math.random()}`,
-  query: result.query,
-  verdict: verdictOf(result),
-  score: result.faithfulness_score ?? null,
-  time: new Date().toISOString(),
-});
 
 const readHash = () => window.location.hash.replace(/^#\/?/, "");
 
@@ -194,7 +184,6 @@ export default function Dashboard() {
   const projectState = useProjects();
   const [result, setResult] = useState(null);
   const [evaluateError, setEvaluateError] = useState("");
-  const [history, setHistory] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
 
   // Start every page at the top
@@ -209,7 +198,6 @@ export default function Dashboard() {
     try {
       const next = await askQuestion(query, projectState.projectId);
       setResult(next);
-      setHistory((prev) => [toHistoryEntry(next), ...prev].slice(0, 20));
     } catch (err) {
       setEvaluateError(err.message);
     } finally {
@@ -275,14 +263,7 @@ export default function Dashboard() {
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            <div className="hidden md:flex items-center gap-2 bg-canvas px-3 py-1.5 rounded-lg border border-line text-xs">
-              <Activity className="w-3.5 h-3.5 text-ink-faint" />
-              <span className="text-ink-muted">Engine</span>
-              <span className="flex items-center gap-1.5 text-success font-semibold">
-                <span className="w-2 h-2 rounded-full bg-success animate-pulse" />
-                Online
-              </span>
-            </div>
+            <EngineStatus />
 
             <div className="flex items-center gap-2.5 pl-3 border-l border-line">
               <span
@@ -314,21 +295,7 @@ export default function Dashboard() {
           tabIndex={-1}
           className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6 outline-none"
         >
-          {["overview", "threats", "compliance"].includes(route) && (
-            <p className="rounded-lg border border-warning/30 bg-warning/15 px-4 py-3 text-sm font-semibold text-warning">
-              Demo data: the figures on this page are not real results yet.
-              {route === "overview" && " Only the recent evaluations list is live."}
-            </p>
-          )}
-
-          {route === "overview" && (
-            <Overview
-              history={history}
-              latest={history[0]}
-              vulnerabilities={mockVulnerabilities}
-              can={can}
-            />
-          )}
+          {route === "overview" && <Overview />}
 
           {route === "evaluate" && (
             <EvaluatePage
@@ -340,17 +307,13 @@ export default function Dashboard() {
             />
           )}
 
-          {route === "threats" && <VulnerabilityMatrix vulnerabilities={mockVulnerabilities} />}
+          {route === "threats" && <VulnerabilityMatrix />}
 
           {route === "knowledge-base" && <KnowledgeBaseAnalysis projectState={projectState} />}
 
           {route === "approvals" && <ApprovalsPage />}
 
-          {route === "compliance" && (
-            <ComplianceExporter
-              vulnerabilities={mockVulnerabilities}
-            />
-          )}
+          {route === "compliance" && <ComplianceExporter />}
         </main>
       </div>
     </div>

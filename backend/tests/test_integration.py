@@ -102,7 +102,7 @@ def test_prompt_injection_is_blocked_and_audited(client, fake_database, fake_rou
     detail = response.json()["detail"]
     assert "PROMPT_INJECTION" in detail["security_verdict"]["detected_entities"]
     assert fake_database.commits == 1
-    assert fake_database.audit_rows[0].threat_category == "PROMPT_INJECTION"
+    assert fake_database.audit_rows[0].threat_category == "BLOCKED,PROMPT_INJECTION"
     assert fake_router.calls == []
 
 
