@@ -281,3 +281,25 @@ def test_rag_endpoint_keeps_relevant_chunk_below_previous_cutoff(monkeypatch, pu
     body = response.json()
     assert len(body["retrieved_chunks"]) == 1
     assert body["retrieved_chunks"][0]["text"] == expected_text
+
+
+def test_judge_reports_relevance_in_the_same_call(monkeypatch):
+    calls = []
+
+    class FakeJudge:
+        def invoke(self, prompt):
+            calls.append(prompt)
+            content = (
+                '{"claims":[{"claim":"c","verdict":"supported"}],'
+                '"context_relevance":0.8,"answer_relevance":"high"}'
+            )
+            return type("Response", (), {"content": content})()
+
+    monkeypatch.setattr(hallucination, "_judge_llm", FakeJudge())
+    result = asyncio.run(hallucination.evaluate_hallucination(
+        answer="c", context_chunks=["c"], question="What is c?",
+    ))
+    assert len(calls) == 1
+    assert result.faithfulness_score == 1.0
+    assert result.context_relevance == 0.8
+    assert result.answer_relevance is None  # an unusable score is not guessed

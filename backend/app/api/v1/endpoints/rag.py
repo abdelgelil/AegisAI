@@ -135,9 +135,9 @@ async def query_rag(
         unsupported_claims=result.unsupported_claims,
         citations=citations,
         evaluation={
-            "context_relevance": None,
+            "context_relevance": result.context_relevance,
             "faithfulness": result.faithfulness_score,
-            "answer_relevance": None,
+            "answer_relevance": result.answer_relevance,
         },
         gate_decision=gate_decision,
         block_reason=(

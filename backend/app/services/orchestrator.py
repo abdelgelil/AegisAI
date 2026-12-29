@@ -317,6 +317,7 @@ class GatewayOrchestrator:
             hallucination = await evaluate_hallucination(
                 answer=generated,
                 context_chunks=[chunk.text for chunk, _ in clean_matches],
+                question=request.query,
             )
         else:
             hallucination = await evaluate_hallucination(answer=generated, context_chunks=None)
@@ -354,6 +355,8 @@ class GatewayOrchestrator:
             hallucination_action=hallucination.action,
             hallucination_status=hallucination.status,
             unsupported_claims=hallucination.unsupported_claims,
+            context_relevance=hallucination.context_relevance,
+            answer_relevance=hallucination.answer_relevance,
             output_blocked=output_check.blocked,
         )
 

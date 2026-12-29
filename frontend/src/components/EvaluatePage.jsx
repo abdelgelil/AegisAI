@@ -1,5 +1,6 @@
 import React from 'react';
 import PromptPlayground from './PromptPlayground';
+import RagTriadDiagnostics from './RagTriadDiagnostics';
 import { VERDICTS, verdictOf } from './verdict';
 
 const box = 'bg-surface border border-line rounded-xl p-5';
@@ -35,6 +36,11 @@ function Result({ result }) {
           </ul>
         )}
       </section>
+
+      {/* Scores only exist for answers built from documents */}
+      {!telemetry.blocked && result.document_context_used && (
+        <RagTriadDiagnostics metrics={result.evaluation} />
+      )}
 
       {claims.length > 0 && (
         <section className={box}>

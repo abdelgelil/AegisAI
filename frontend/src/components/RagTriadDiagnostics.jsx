@@ -4,22 +4,34 @@ import { Gauge } from 'lucide-react';
 const barColor = (score) => (score >= 0.85 ? 'bg-success' : score >= 0.7 ? 'bg-warning' : 'bg-danger');
 const textColor = (score) => (score >= 0.85 ? 'text-success' : score >= 0.7 ? 'text-warning' : 'text-danger');
 
-export default function RagTriadDiagnostics({ metrics = {}, rootCause }) {
+// The weakest measured score points to the likely cause.
+function rootCauseOf(items) {
+  const measured = items.filter((item) => item.score != null);
+  if (measured.length === 0) return 'Not measured';
+  const worst = measured.reduce((low, item) => (item.score < low.score ? item : low));
+  if (worst.score < 0.7) return worst.cause;
+  return measured.length < items.length ? 'Partly measured' : 'No issue detected';
+}
+
+export default function RagTriadDiagnostics({ metrics = {} }) {
   const items = [
     {
       title: 'Context relevance',
       hint: 'Quality of documents retrieved from the vector store',
-      score: metrics.contextRelevance ?? 0,
+      score: metrics.context_relevance,
+      cause: 'Retrieved passages do not fit the question',
     },
     {
       title: 'Faithfulness',
       hint: 'Factual alignment with the retrieved knowledge',
-      score: metrics.faithfulness ?? 0,
+      score: metrics.faithfulness,
+      cause: 'Answer goes beyond the documents',
     },
     {
-      title: 'Question answered',
+      title: 'Answer relevance',
       hint: 'Directness and completeness relative to the prompt',
-      score: metrics.factualGrounding ?? 0,
+      score: metrics.answer_relevance,
+      cause: 'Answer misses the question',
     },
   ];
 
@@ -30,7 +42,7 @@ export default function RagTriadDiagnostics({ metrics = {}, rootCause }) {
           <Gauge className="w-5 h-5 text-brand" /> RAG triad diagnostics
         </h2>
         <p className="text-xs text-ink-muted">
-          Root cause: <span className="font-semibold text-ink">{rootCause}</span>
+          Root cause: <span className="font-semibold text-ink">{rootCauseOf(items)}</span>
         </p>
       </div>
 
@@ -39,15 +51,17 @@ export default function RagTriadDiagnostics({ metrics = {}, rootCause }) {
           <div key={item.title} title={item.hint} className="rounded-lg border border-line bg-canvas p-3">
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-sm font-medium text-ink">{item.title}</span>
-              <span className={`text-sm font-bold font-mono ${textColor(item.score)}`}>
-                {(item.score * 100).toFixed(0)}%
+              <span className={`text-sm font-bold font-mono ${item.score == null ? 'text-ink-faint' : textColor(item.score)}`}>
+                {item.score == null ? 'Not measured' : `${Math.round(item.score * 100)}%`}
               </span>
             </div>
             <div className="mt-2 h-2 w-full rounded-full bg-raised overflow-hidden">
-              <div
-                className={`h-full transition-all duration-500 ${barColor(item.score)}`}
-                style={{ width: `${item.score * 100}%` }}
-              />
+              {item.score != null && (
+                <div
+                  className={`h-full transition-all duration-500 ${barColor(item.score)}`}
+                  style={{ width: `${item.score * 100}%` }}
+                />
+              )}
             </div>
           </div>
         ))}
