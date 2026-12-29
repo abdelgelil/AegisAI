@@ -11,6 +11,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import { askQuestion } from "./api";
+import { DEFAULT_MODEL_CHOICE } from "./ModelPicker";
 import useProjects from "./useProjects";
 import EngineStatus from "./EngineStatus";
 import { useAuth } from "./AuthContext";
@@ -183,6 +184,8 @@ export default function Dashboard() {
   // Kept here so results survive moving between pages
   const projectState = useProjects();
   const [result, setResult] = useState(null);
+  // Memory only: an API key must never be written to browser storage
+  const [modelChoice, setModelChoice] = useState(DEFAULT_MODEL_CHOICE);
   const [evaluateError, setEvaluateError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
@@ -192,11 +195,16 @@ export default function Dashboard() {
   }, [route]);
 
   const handleRunEvaluation = async (query) => {
+    if (modelChoice.source === "byok" && !(modelChoice.model.trim() && modelChoice.apiKey.trim())) {
+      setResult(null);
+      setEvaluateError("Enter a model name and API key, or switch to the AegisAI local model.");
+      return;
+    }
     setIsLoading(true);
     setEvaluateError("");
     setResult(null);
     try {
-      const next = await askQuestion(query, projectState.projectId);
+      const next = await askQuestion(query, projectState.projectId, modelChoice);
       setResult(next);
     } catch (err) {
       setEvaluateError(err.message);
@@ -300,6 +308,8 @@ export default function Dashboard() {
           {route === "evaluate" && (
             <EvaluatePage
               projectState={projectState}
+              modelChoice={modelChoice}
+              onModelChoice={setModelChoice}
               result={result}
               error={evaluateError}
               isLoading={isLoading}

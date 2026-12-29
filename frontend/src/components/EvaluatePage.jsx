@@ -1,4 +1,5 @@
 import React from 'react';
+import ModelPicker from './ModelPicker';
 import PromptPlayground from './PromptPlayground';
 import RagTriadDiagnostics from './RagTriadDiagnostics';
 import { VERDICTS, verdictOf } from './verdict';
@@ -25,6 +26,12 @@ function Result({ result }) {
           </span>
         </div>
         <p className="mt-2 text-xs text-ink-muted">Question: {result.query}</p>
+        {!telemetry.blocked && (
+          <p className="text-xs text-ink-muted">
+            Answered by: {result.modelName}
+            {telemetry.effective_execution_mode === 'byok' ? ' (your key)' : ' (local)'}
+          </p>
+        )}
         <p className="mt-3 text-sm text-ink whitespace-pre-wrap">
           {telemetry.blocked ? telemetry.message : result.answer}
         </p>
@@ -77,7 +84,7 @@ function Result({ result }) {
   );
 }
 
-export default function EvaluatePage({ projectState, result, error, isLoading, onEvaluate }) {
+export default function EvaluatePage({ projectState, modelChoice, onModelChoice, result, error, isLoading, onEvaluate }) {
   const { projects, projectId, setProjectId } = projectState;
 
   return (
@@ -98,6 +105,7 @@ export default function EvaluatePage({ projectState, result, error, isLoading, o
             ))}
           </select>
         </label>
+        <ModelPicker value={modelChoice} onChange={onModelChoice} />
         <PromptPlayground onEvaluate={onEvaluate} isLoading={isLoading} />
       </div>
 
@@ -108,7 +116,7 @@ export default function EvaluatePage({ projectState, result, error, isLoading, o
           </p>
         )}
         {isLoading ? (
-          <p className={`${box} text-sm text-ink-muted`}>Working. A local model can take a minute or more.</p>
+          <p className={`${box} text-sm text-ink-muted`}>Working. The local model can take a minute or more.</p>
         ) : result ? (
           <Result result={result} />
         ) : (

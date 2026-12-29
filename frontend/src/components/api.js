@@ -46,8 +46,17 @@ export function uploadDocument(projectId, file) {
 }
 
 // A blocked question comes back as 403 with a normal result body, so it is not an error.
-export async function askQuestion(query, projectId) {
-  const { res, data } = await call('/rag/query', post(projectId ? { query, projectId } : { query }));
+export const validateKey = (provider, model, apiKey) =>
+  json('/llm/validate-key', post({ provider, model, api_key: apiKey }));
+
+// With "bring your own key", the key travels in a header and is never part of the saved request.
+export async function askQuestion(query, projectId, choice) {
+  const body = projectId ? { query, projectId } : { query };
+  const byok = choice?.source === 'byok';
+  if (byok) Object.assign(body, { provider: choice.provider, model: choice.model.trim() });
+  const options = post(body);
+  if (byok) options.headers['X-Provider-Api-Key'] = choice.apiKey.trim();
+  const { res, data } = await call('/rag/query', options);
   if (res.ok || (res.status === 403 && data.security_telemetry?.blocked)) return data;
   throw new AuthError(messageFrom(data) || `Request failed (${res.status}).`, res.status);
 }

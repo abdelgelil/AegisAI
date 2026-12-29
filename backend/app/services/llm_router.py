@@ -23,7 +23,7 @@ def _cloud_model(provider: str | None, model: str) -> str:
     if not model:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A model is required")
 
-    if "/" in model:
+    if "/" in model and not (provider and provider.strip()):
         return model
     if not provider or not provider.strip():
         raise HTTPException(
@@ -33,7 +33,8 @@ def _cloud_model(provider: str | None, model: str) -> str:
 
     provider = provider.strip().lower()
     provider = _PROVIDER_ALIASES.get(provider, provider)
-    return f"{provider}/{model}"
+    # OpenRouter and Groq model names contain "/" and still need the provider prefix.
+    return model if model.startswith(f"{provider}/") else f"{provider}/{model}"
 
 
 async def generate_completion(
@@ -75,6 +76,7 @@ async def generate_completion(
         completion_args.update(
             model=_cloud_model(provider, model),
             api_key=api_key,
+            drop_params=True,  # some cloud models reject temperature or max_tokens
         )
         if api_base:
             completion_args["api_base"] = api_base
@@ -88,7 +90,7 @@ async def generate_completion(
         response = await litellm.acompletion(**completion_args)
     except AuthenticationError as exc:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail="The LLM provider rejected the API key",
         ) from exc
     except Timeout as exc:

@@ -44,7 +44,7 @@ def _provider_model(provider: str, model: str) -> str:
     """Qualify bare models for LiteLLM while accepting already-qualified names."""
     aliases = {"google": "gemini", "google_ai": "gemini", "together": "together_ai"}
     provider = aliases.get(provider.strip().lower(), provider.strip().lower())
-    return model if "/" in model else f"{provider}/{model}"
+    return model if model.startswith(f"{provider}/") else f"{provider}/{model}"
 
 
 @execution_router.post(

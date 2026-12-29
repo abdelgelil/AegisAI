@@ -61,6 +61,7 @@ class AegisResponse(_GatewayModel):
     hallucination_status: Literal["evaluated", "skipped", "timeout", "error"] = "skipped"
     unsupported_claims: list[str] = Field(default_factory=list)
     output_blocked: bool = False
+    model_used: str | None = None
     context_relevance: float | None = Field(default=None, ge=0, le=1)
     answer_relevance: float | None = Field(default=None, ge=0, le=1)
 

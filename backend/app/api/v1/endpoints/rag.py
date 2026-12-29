@@ -147,6 +147,6 @@ async def query_rag(
             if result.hallucination_action == "block"
             else None
         ),
-        model_name=payload.model or settings.LLM_MODEL_NAME,
+        model_name=result.model_used or payload.model or settings.LLM_MODEL_NAME,
         created_at=datetime.now(timezone.utc),
     )

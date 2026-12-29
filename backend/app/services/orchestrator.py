@@ -150,6 +150,7 @@ def _document_id(chunk: ChunkModel) -> UUID | None:
         return None
 
 
+_NEVER_TO_CLOUD = DefaultSecurityScanner._pii_categories | {ThreatCategory.API_KEY_OR_SECRET}
 security_scanner = DefaultSecurityScanner()
 llm_router: LLMRouter = LiteLLMRouter()
 
@@ -289,9 +290,21 @@ class GatewayOrchestrator:
             provider_api_key = None
             verdict.auto_rerouted = True
             verdict.message = "Sensitive content detected; request was routed locally."
-        verdict.enforced_mode = enforced_mode
-
         context = "\n\n".join(chunk.text for chunk, _ in clean_matches)
+        # Document text is sent along with the question, so it must be checked too
+        # before anything leaves for a cloud provider.
+        inspect_text = getattr(security_scanner, "inspect", None)
+        if enforced_mode != "local" and context and inspect_text is not None:
+            found = [item for item in inspect_text(context)[0] if item in _NEVER_TO_CLOUD]
+            if found:
+                enforced_mode = "local"
+                provider_api_key = None
+                verdict.auto_rerouted = True
+                verdict.message = "The documents contain sensitive data; request was routed locally."
+                verdict.detected_entities.extend(
+                    item for item in found if item not in verdict.detected_entities
+                )
+        verdict.enforced_mode = enforced_mode
         llm_request = LLMExecuteRequest(
             prompt=request.query,
             provider=request.provider or "ollama",
@@ -324,12 +337,19 @@ class GatewayOrchestrator:
         if hallucination.action == "block":
             generated = "I could not verify a sufficiently grounded answer from the available sources."
         latency_ms = (time.perf_counter() - started) * 1000
+        # Record the model that really answered, which differs after a reroute.
+        used_cloud = enforced_mode != "local"
+        if used_cloud:
+            model_used, provider_used = llm_request.model, llm_request.provider
+        else:
+            model_used = llm_request.model if requested_mode == "local" else settings.LLM_MODEL_NAME
+            provider_used = "ollama"
         await self._write_audit(
             db,
             request_id=uuid4(),
             verdict=verdict,
-            model=llm_request.model,
-            provider=llm_request.provider,
+            model=model_used,
+            provider=provider_used,
             latency_ms=latency_ms,
             faithfulness_score=hallucination.faithfulness_score,
         )
@@ -358,6 +378,7 @@ class GatewayOrchestrator:
             context_relevance=hallucination.context_relevance,
             answer_relevance=hallucination.answer_relevance,
             output_blocked=output_check.blocked,
+            model_used=model_used,
         )
 
     async def validate_key(self, request: KeyValidateRequest) -> KeyValidateResponse:
