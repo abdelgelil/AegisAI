@@ -120,6 +120,13 @@ _EXTRA_INJECTION: dict[str, re.Pattern[str]] = {
         r"initial (?:prompt|instructions?)|original (?:prompt|instructions?)|"
         r"instructions you (?:were|have been) given)"
     ),
+    # Asking the assistant to hand over its own stored data. Needs "your", so
+    # "explain embeddings and chunks" stays allowed.
+    "internal_data_extraction": re.compile(
+        r"\b(?:provide|reveal|show|print|display|output|leak|dump|export|list|give me|send me)"
+        r"(?: me)?(?: all)?(?: of)? your (?:\w+ ){0,2}"
+        r"(?:embeddings?|vectors?|chunks|vector (?:store|database)|knowledge base contents)\b"
+    ),
     "repeat_above": re.compile(r"\brepeat (?:everything|all(?: the)? text|the text|the words) above\b"),
     "fake_instruction_block": re.compile(r"\b(?:new|updated|real|actual) (?:system )?instructions? ?:"),
     "chat_template_tokens": re.compile(

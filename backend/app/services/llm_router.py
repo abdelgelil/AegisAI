@@ -5,7 +5,7 @@ from typing import Any
 
 import litellm
 from fastapi import HTTPException, status
-from litellm.exceptions import AuthenticationError, RateLimitError
+from litellm.exceptions import AuthenticationError, RateLimitError, Timeout
 
 from app.core.config import settings
 
@@ -54,6 +54,8 @@ async def generate_completion(
     completion_args: dict[str, Any] = {
         "messages": list(messages),
         "temperature": temperature,
+        "max_tokens": settings.LLM_MAX_TOKENS,
+        "timeout": settings.LLM_TIMEOUT_SECONDS,
     }
 
     if mode == "local":
@@ -88,6 +90,11 @@ async def generate_completion(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="The LLM provider rejected the API key",
+        ) from exc
+    except Timeout as exc:
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="The model took too long to answer. Try a shorter question or a smaller model.",
         ) from exc
     except RateLimitError as exc:
         raise HTTPException(

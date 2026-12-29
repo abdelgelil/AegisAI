@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     AUDIT_ASYNC: bool = False
     EMBEDDING_MODEL_NAME: str = "nomic-embed-text"
     RAG_FAITHFULNESS_THRESHOLD: float = 0.70
+    # Limits so a slow local model fails with a clear message instead of a proxy 504.
+    LLM_MAX_TOKENS: int = 400
+    LLM_TIMEOUT_SECONDS: float = 90.0
     RAG_EVALUATION_TIMEOUT_SECONDS: float = 30.0
     RAG_STRICT_EVALUATION: bool = False
     # Filter weak chunks while allowing broad questions to retrieve useful evidence.
