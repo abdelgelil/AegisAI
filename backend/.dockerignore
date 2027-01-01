@@ -24,3 +24,4 @@ __pycache__/
 # Not needed in the image
 logs/
 *.md
+model_store/

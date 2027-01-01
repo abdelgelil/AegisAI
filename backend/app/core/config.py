@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     RAG_JUDGE_MODEL_NAME: str = "qwen2.5:3b"
     LLAMA_GUARD_MODEL_NAME: str | None = None
     LLAMA_GUARD_TIMEOUT_SECONDS: float = 8.0
+    # G2 classifier. Empty = rules only. Threshold was fixed on validation data.
+    INJECTION_MODEL_DIR: str | None = None
+    INJECTION_THRESHOLD: float = 0.9974
+    INJECTION_MAX_TOKENS: int = 512
     CELERY_BROKER_URL: str = "redis://localhost:6379/1"
     CELERY_RESULT_BACKEND: str = "redis://localhost:6379/2"
     AUDIT_ASYNC: bool = False

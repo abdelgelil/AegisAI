@@ -113,6 +113,8 @@ def test_flag_is_cleared_when_a_stored_chunk_is_now_clean(monkeypatch):
     body = CLEAN_TEXT.strip()
     existing = SimpleNamespace(id=uuid.uuid4(), metadata_json={}, is_poisoned=True)
     spy = Spy(monkeypatch, {f"hash:{ingestion._hash(body)}": existing})
+    monkeypatch.setattr(config.settings, "INJECTION_MODEL_DIR", "unused")
+    monkeypatch.setattr(ingestion.injection_classifier, "scores", lambda texts: [0.0] * len(texts))
     run_ingest(CLEAN_TEXT)
     assert spy.flag_calls == [{existing.id: False}]
 
@@ -159,3 +161,37 @@ def test_update_chunk_flags_runs_one_update_per_value_and_commits():
     assert db.commits == 1
     asyncio.run(vector_store.update_chunk_flags(db, {}))
     assert len(db.statements) == 2
+
+
+def use_model(monkeypatch, score):
+    monkeypatch.setattr(config.settings, "INJECTION_MODEL_DIR", "unused")
+    monkeypatch.setattr(ingestion.injection_classifier, "scores", lambda texts: [score] * len(texts))
+
+
+def test_model_flags_a_chunk_the_rules_miss(monkeypatch):
+    spy = Spy(monkeypatch)
+    use_model(monkeypatch, 0.999)
+    assert run_ingest(CLEAN_TEXT)["flagged_chunks"] == 1
+    assert spy.upserted[0]["metadata_json"]["security_flags"] == ["ml_classifier"]
+
+
+def test_model_score_below_threshold_is_clean(monkeypatch):
+    Spy(monkeypatch)
+    use_model(monkeypatch, 0.99)
+    assert run_ingest(CLEAN_TEXT)["flagged_chunks"] == 0
+
+
+def test_rules_only_instance_never_clears_a_stored_flag(monkeypatch):
+    existing = SimpleNamespace(id=uuid.uuid4(), metadata_json={}, is_poisoned=True)
+    spy = Spy(monkeypatch, {f"hash:{ingestion._hash(CLEAN_TEXT.strip())}": existing})
+    monkeypatch.setattr(config.settings, "INJECTION_MODEL_DIR", None)
+    run_ingest(CLEAN_TEXT)
+    assert spy.flag_calls == []
+
+
+def test_upload_fails_closed_when_the_model_cannot_load(monkeypatch):
+    spy = Spy(monkeypatch)
+    monkeypatch.setattr(config.settings, "INJECTION_MODEL_DIR", "/does/not/exist")
+    with pytest.raises(RuntimeError):
+        run_ingest(CLEAN_TEXT)
+    assert spy.upserted == []

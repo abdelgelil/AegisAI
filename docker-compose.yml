@@ -18,6 +18,8 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      args:
+        INSTALL_ML: ${INSTALL_ML:-false}
     container_name: aegis_ai_engine
     env_file:
       - ./backend/.env            # Shared DATABASE_URL and model settings.

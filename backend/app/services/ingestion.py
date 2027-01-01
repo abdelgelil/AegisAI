@@ -15,6 +15,8 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pypdf import PdfReader
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
+from app.security.classifier import injection_classifier
 from app.security.scanner import DefaultSecurityScanner
 from app.services.embedding import embedding_service
 from app.services.vector_store import find_existing_chunks, update_chunk_flags, upsert_chunks
@@ -24,17 +26,23 @@ _chunk_scanner = DefaultSecurityScanner()
 
 
 def flag_poisoned_chunks(rows: list[dict[str, Any]]) -> int:
-    """Scan chunks for hidden instructions (indirect prompt injection).
+    """Scan chunks for hidden instructions (rules, plus the G2 model if enabled).
 
     Sets row["is_poisoned"] and records which rules fired in the chunk metadata,
     so the orchestrator quarantines the chunk at query time. Returns the count.
     """
     poisoned = 0
-    for row in rows:
-        result = _chunk_scanner.scan_chunk(row["text"])
-        row["is_poisoned"] = result.is_poisoned
-        if result.is_poisoned:
-            row["metadata_json"]["security_flags"] = list(result.rules)
+    if injection_classifier.enabled:
+        scores = injection_classifier.scores([row["text"] for row in rows])
+    else:
+        scores = [0.0] * len(rows)
+    for row, score in zip(rows, scores, strict=True):
+        flags = list(_chunk_scanner.scan_chunk(row["text"]).rules)
+        if score >= settings.INJECTION_THRESHOLD:
+            flags.append("ml_classifier")
+        row["is_poisoned"] = bool(flags)
+        if flags:
+            row["metadata_json"]["security_flags"] = flags
             poisoned += 1
     return poisoned
 
@@ -151,7 +159,7 @@ async def ingest_document(
     prior = await find_existing_chunks(db, project_id, candidates)
 
     # Scan every chunk, duplicates too, so a stored flag follows the current rules.
-    poisoned_count = flag_poisoned_chunks(candidates)
+    poisoned_count = await asyncio.to_thread(flag_poisoned_chunks, candidates)
 
     to_embed: list[dict[str, Any]] = []
     flag_updates: dict[uuid.UUID, bool] = {}
@@ -166,6 +174,9 @@ async def ingest_document(
             existing_metadata.setdefault("document_id", document_id)
             row["metadata_json"] = existing_metadata
             row["metadata_json"]["chunk_id"] = str(same_content.id)
+            # Without the model, never clear a flag: the model may have set it.
+            if not injection_classifier.enabled:
+                row["is_poisoned"] = row["is_poisoned"] or bool(same_content.is_poisoned)
             if bool(same_content.is_poisoned) != row["is_poisoned"]:
                 flag_updates[same_content.id] = row["is_poisoned"]
             duplicate_count += 1

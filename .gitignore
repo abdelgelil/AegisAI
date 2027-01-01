@@ -13,3 +13,6 @@ evaluation/runs/_*
 chroma_db/
 models_cache/
 .ipynb_checkpoints/
+
+# Model weights: never commit
+backend/model_store/
